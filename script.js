@@ -1,0 +1,5935 @@
+/* =========================================================
+   AGROCODE - COMPLETE SCRIPT.JS
+   R Code Repository for Agricultural Research
+   ========================================================= */
+
+/* =========================
+   1. ELEMENTS
+   ========================= */
+
+const datasetFile = document.getElementById("datasetFile");
+const resetDatasetBtn = document.getElementById("resetDatasetBtn");
+const fileStatus = document.getElementById("fileStatus");
+const datasetInfo = document.getElementById("datasetInfo");
+const searchInput = document.getElementById("searchInput");
+const scriptList = document.getElementById("scriptList");
+const packageLibraryView = document.getElementById("packageLibraryView");
+const editor = document.getElementById("editor");
+const scriptTitle = document.getElementById("scriptTitle");
+const scriptDescription = document.getElementById("scriptDescription");
+const favoriteBtn = document.getElementById("favoriteBtn");
+const customization = document.getElementById("customization");
+const copyBtn = document.getElementById("copyBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+const codePreview = document.getElementById("codePreview");
+const actionStatus = document.getElementById("actionStatus");
+const exampleDatasets = document.getElementById("exampleDatasets");
+const methodGuide = document.getElementById("methodGuide");
+const favoritesBtn = document.getElementById("favoritesBtn");
+
+/* =========================
+   2. STORAGE
+   ========================= */
+
+const DATASET_STORAGE = "agrocodeActiveDataset";
+const OBJECT_STORAGE = "agrocodeActiveDatasetObject";
+const FAVORITES_STORAGE = "agrocodeFavorites";
+
+let activeScript = null;
+let activeCategory = "import";
+let showingFavorites = false;
+let uploadedDataset = null;
+let uploadedDatasetColumns = [];
+
+let uploadedWorkbook = null;
+let selectedDatasetSheet = null;
+let currentCode = "";
+
+let favorites = JSON.parse(
+    localStorage.getItem(FAVORITES_STORAGE) || "[]"
+);
+
+let activeDatasetFilename =
+    localStorage.getItem(DATASET_STORAGE) || "your_dataset.csv";
+
+let activeObjectName =
+    localStorage.getItem(OBJECT_STORAGE) || "data";
+
+/* =========================
+   3. HELPER FUNCTIONS
+   ========================= */
+
+function saveFavorites() {
+    localStorage.setItem(
+        FAVORITES_STORAGE,
+        JSON.stringify(favorites)
+    );
+}
+
+function setActiveDataset(filename) {
+    activeDatasetFilename = filename;
+
+    localStorage.setItem(
+        DATASET_STORAGE,
+        filename
+    );
+
+    updateDatasetDisplay();
+}
+
+function setActiveDatasetObjectName(name) {
+    activeObjectName = name || "data";
+
+    localStorage.setItem(
+        OBJECT_STORAGE,
+        activeObjectName
+    );
+}
+
+function getActiveDatasetFilename() {
+    return activeDatasetFilename || "your_dataset.csv";
+}
+
+function getActiveDatasetObjectName() {
+    return activeObjectName || "data";
+}
+
+function rString(value) {
+    return '"' + String(value)
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"') + '"';
+}
+
+function rName(value) {
+    let name = String(value || "data")
+        .replace(/[^a-zA-Z0-9._]/g, "_");
+
+    if (!/^[a-zA-Z.]/.test(name)) {
+        name = "data_" + name;
+    }
+
+    return name;
+}
+
+function rColumn(value, object = "data") {
+    return object + "[[" + rString(value) + "]]";
+}
+
+function rImport(filename, object = "data") {
+    const extension = filename.split(".").pop().toLowerCase();
+
+    if (extension === "xlsx" || extension === "xls") {
+        return (
+            'library(readxl)\n' +
+            object + ' <- read_excel(' + rString(filename) + ')\n'
+        );
+    }
+
+    return (
+        object + ' <- read.csv(' + rString(filename) +
+        ', stringsAsFactors = FALSE)\n'
+    );
+}
+
+function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, character => {
+        const entities = {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        };
+
+        return entities[character];
+    });
+}
+
+function showStatus(message) {
+    if (actionStatus) {
+        actionStatus.textContent = message;
+    }
+}
+
+function updateDatasetDisplay() {
+    if (datasetInfo) {
+        datasetInfo.textContent =
+            "Active dataset: " + getActiveDatasetFilename();
+    }
+
+    if (fileStatus && !uploadedDataset) {
+        fileStatus.textContent =
+            "Using filename: " + getActiveDatasetFilename();
+    }
+}
+
+/* =========================
+   4. CATEGORY DEFINITIONS
+   ========================= */
+
+const categoryLabels = {
+    all: "All Scripts",
+    "package-library": "R Package Library",
+    import: "Data Import",
+    cleaning: "Data Cleaning",
+    descriptive: "Descriptive Statistics",
+    testing: "Statistical Tests",
+
+    viz_basic: "Basic Graphs",
+    viz_distribution: "Statistical Distribution",
+    viz_diagnostics: "Statistical Diagnostics",
+    viz_multivariate: "Relationship and Multivariate",
+    viz_agriculture: "Crop and Agricultural Research",
+    viz_quality: "Quality Control and Specialized",
+    viz_omics: "Molecular Biology and Omics",
+
+    agriculture: "Agricultural Research",
+    proteomics: "Proteomics & RBPome Analysis"
+};
+
+const visualizationCategories = [
+    {
+        key: "viz_basic",
+        label: "Basic Graphs"
+    },
+    {
+        key: "viz_distribution",
+        label: "Statistical Distribution"
+    },
+    {
+        key: "viz_diagnostics",
+        label: "Statistical Diagnostics"
+    },
+    {
+        key: "viz_multivariate",
+        label: "Relationship and Multivariate"
+       },
+    {
+        key: "viz_agriculture",
+        label: "Crop and Agricultural Research"
+    },
+    {
+        key: "viz_quality",
+        label: "Quality Control and Specialized"
+    },
+    {
+        key: "viz_omics",
+        label: "Molecular Biology and Omics"
+    }
+];
+
+/* =========================
+   5. SCRIPT REPOSITORY
+   ========================= */
+
+const scripts = [];
+
+function addScript(
+    id,
+    title,
+    description,
+    category,
+    fields,
+    code,
+    packages = []
+) {
+    scripts.push({
+        id,
+        title,
+        description,
+        category,
+        fields: fields || [],
+        code,
+        packages
+    });
+}
+
+/* =========================
+   DATA IMPORT
+   ========================= */
+
+addScript(
+    1,
+    "Import Dataset",
+    "Import CSV or Excel datasets into R.",
+    "import",
+    [
+        {
+            key: "filename",
+            label: "Dataset filename",
+            value: "your_dataset.csv"
+        },
+        {
+            key: "object",
+            label: "R object name",
+            value: "data"
+        }
+    ],
+    v => {
+        const object = rName(v.object);
+
+        return (
+            "library(readr)\n" +
+            "library(readxl)\n\n" +
+            "file_path <- " + rString(v.filename) + "\n\n" +
+            "if (grepl('\\\\.xlsx$|\\\\.xls$', file_path, ignore.case = TRUE)) {\n" +
+            "  " + object + " <- read_excel(file_path)\n" +
+            "} else {\n" +
+            "  " + object + " <- read_csv(file_path)\n" +
+            "}\n\n" +
+            "head(" + object + ")\n" +
+            "str(" + object + ")\n" +
+            "summary(" + object + ")"
+        );
+    },
+    ["readr", "readxl"]
+);
+
+/* =========================
+   DATA CLEANING
+   ========================= */
+
+addScript(
+    2,
+    "Check Missing Values",
+    "Identify missing observations in each variable.",
+    "cleaning",
+    [],
+    v => (
+        "{{import}}\n" +
+        "colSums(is.na(data))\n\n" +
+        "missing_summary <- data.frame(\n" +
+        "  Variable = names(data),\n" +
+        "  Missing = colSums(is.na(data)),\n" +
+        "  Percentage = colMeans(is.na(data)) * 100\n" +
+        ")\n\n" +
+        "print(missing_summary)"
+    )
+);
+
+addScript(
+    3,
+    "Remove Missing Values",
+    "Remove rows containing missing observations.",
+    "cleaning",
+    [],
+    v => (
+        "{{import}}\n" +
+        "data_clean <- na.omit(data)\n\n" +
+        "cat('Original rows:', nrow(data), '\\n')\n" +
+        "cat('Cleaned rows:', nrow(data_clean), '\\n')\n\n" +
+        "write.csv(data_clean, 'cleaned_data.csv', row.names = FALSE)"
+    )
+);
+
+addScript(
+    4,
+    "Remove Duplicate Rows",
+    "Identify and remove duplicated observations.",
+    "cleaning",
+    [],
+    v => (
+        "{{import}}\n" +
+        "sum(duplicated(data))\n\n" +
+        "data_clean <- data[!duplicated(data), ]\n\n" +
+        "write.csv(data_clean, 'cleaned_data.csv', row.names = FALSE)"
+    )
+);
+
+addScript(
+    5,
+    "Convert Variables to Factors",
+    "Convert selected categorical variables into factors.",
+    "cleaning",
+    [
+        {
+            key: "columns",
+            label: "Categorical columns, separated by commas",
+            value: "Treatment, Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "columns <- c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")\n\n" +
+        "data[columns] <- lapply(data[columns], factor)\n\n" +
+        "str(data)"
+    )
+);
+
+addScript(
+    6,
+    "Export Cleaned Dataset",
+    "Save a cleaned dataset as a CSV file.",
+    "cleaning",
+    [
+        {
+            key: "filename",
+            label: "Output filename",
+            value: "cleaned_data.csv"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "write.csv(data, " + rString(v.filename) +
+        ", row.names = FALSE)\n\n" +
+        "cat('Dataset exported successfully.')"
+    )
+);
+
+/* =========================
+   DESCRIPTIVE STATISTICS
+   ========================= */
+
+addScript(
+    7,
+    "Descriptive Statistics",
+    "Calculate mean, median, standard deviation, minimum, and maximum.",
+    "descriptive",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "summary(x)\n\n" +
+        "cat('Mean:', mean(x, na.rm = TRUE), '\\n')\n" +
+        "cat('Median:', median(x, na.rm = TRUE), '\\n')\n" +
+        "cat('SD:', sd(x, na.rm = TRUE), '\\n')\n" +
+        "cat('Variance:', var(x, na.rm = TRUE), '\\n')"
+    )
+);
+
+addScript(
+    8,
+    "Frequency Distribution",
+    "Create a frequency and percentage table.",
+    "descriptive",
+    [
+        {
+            key: "variable",
+            label: "Categorical variable",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "freq <- table(data[[" + rString(v.variable) + "]])\n\n" +
+        "percentage <- prop.table(freq) * 100\n\n" +
+        "result <- data.frame(\n" +
+        "  Frequency = as.vector(freq),\n" +
+        "  Percentage = round(as.vector(percentage), 2)\n" +
+        ")\n\n" +
+        "rownames(result) <- names(freq)\n" +
+        "print(result)"
+    )
+);
+
+addScript(
+    9,
+    "Grouped Mean",
+    "Calculate the mean of a numeric variable by group.",
+    "descriptive",
+    [
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        },
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "aggregate(\n" +
+        "  data[[" + rString(v.variable) + "]],\n" +
+        "  by = list(data[[" + rString(v.group) + "]]),\n" +
+        "  FUN = function(x) mean(x, na.rm = TRUE)\n" +
+        ")"
+    )
+);
+
+/* =========================
+   ADDITIONAL DESCRIPTIVE STATISTICS
+   ========================= */
+
+addScript(
+    100, "Median and Mode",
+    "Calculate the median and identify the most frequent value or category.",
+    "descriptive",
+    [{ key: "variable", label: "Variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "cat('Median:', median(x, na.rm = TRUE), '\n')\n" +
+        "mode_values <- names(which(table(x) == max(table(x))))\n" +
+        "cat('Mode(s):', paste(mode_values, collapse = ', '), '\n')"
+);
+
+addScript(
+    101, "Variance and Standard Deviation",
+    "Measure the absolute variability of a numeric variable.",
+    "descriptive",
+    [{ key: "variable", label: "Numeric variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "cat('Variance:', var(x, na.rm = TRUE), '\n')\n" +
+        "cat('Standard deviation:', sd(x, na.rm = TRUE), '\n')"
+);
+
+addScript(
+    102, "Quartiles and Interquartile Range",
+    "Calculate Q1, median, Q3, and the interquartile range (IQR).",
+    "descriptive",
+    [{ key: "variable", label: "Numeric variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "quartiles <- quantile(x, probs = c(0.25, 0.50, 0.75), na.rm = TRUE)\n" +
+        "print(quartiles)\n" +
+        "cat('IQR:', IQR(x, na.rm = TRUE), '\n')"
+);
+
+addScript(
+    103, "Minimum and Maximum",
+    "Find the smallest and largest observed values and the overall range.",
+    "descriptive",
+    [{ key: "variable", label: "Numeric variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "cat('Minimum:', min(x, na.rm = TRUE), '\n')\n" +
+        "cat('Maximum:', max(x, na.rm = TRUE), '\n')\n" +
+        "cat('Range:', diff(range(x, na.rm = TRUE)), '\n')"
+);
+
+addScript(
+    104, "Coefficient of Variation",
+    "Express standard deviation as a percentage of the mean to describe relative variability.",
+    "descriptive",
+    [{ key: "variable", label: "Numeric variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n" +
+        "x <- x[!is.na(x)]\n\n" +
+        "if (mean(x) == 0) stop('CV is undefined when the mean is zero.')\n" +
+        "cv <- sd(x) / abs(mean(x)) * 100\n" +
+        "cat('Coefficient of Variation:', round(cv, 2), '%\n')"
+);
+
+addScript(
+    105, "Cross Tabulation",
+    "Create a two-way frequency table for two categorical variables.",
+    "descriptive",
+    [
+        { key: "row", label: "Row variable", value: "Treatment" },
+        { key: "column", label: "Column variable", value: "Outcome" }
+    ],
+    v => "{{import}}\n" +
+        "cross_tab <- table(data[[" + rString(v.row) + "]], data[[" + rString(v.column) + "]], useNA = 'ifany')\n\n" +
+        "cat('Counts:\n')\nprint(cross_tab)\n\n" +
+        "cat('Row percentages:\n')\nprint(round(prop.table(cross_tab, margin = 1) * 100, 2))"
+);
+
+addScript(
+    106, "Grouped Descriptive Summary",
+    "Summarize mean, median, standard deviation, minimum, and maximum within each group.",
+    "descriptive",
+    [
+        { key: "group", label: "Grouping variable", value: "Treatment" },
+        { key: "variable", label: "Numeric variable", value: "Measurement" }
+    ],
+    v => "{{import}}\n" +
+        "group_summary <- aggregate(data[[" + rString(v.variable) + "]],\n" +
+        "  by = list(Group = data[[" + rString(v.group) + "]]),\n" +
+        "  FUN = function(x) c(Mean = mean(x, na.rm = TRUE), Median = median(x, na.rm = TRUE),\n" +
+        "                     SD = sd(x, na.rm = TRUE), Min = min(x, na.rm = TRUE), Max = max(x, na.rm = TRUE)))\n\n" +
+        "summary_values <- as.data.frame(group_summary$x)\n\n" +
+
+"summary_table <- data.frame(\n" +
+"  Group = group_summary$Group,\n" +
+"  summary_values,\n" +
+"  check.names = FALSE\n" +
+")\n\n" +
+"print(summary_table)"
+);
+
+addScript(
+    107, "Five-Number Summary",
+    "Report the minimum, first quartile, median, third quartile, and maximum.",
+    "descriptive",
+    [{ key: "variable", label: "Numeric variable", value: "Measurement" }],
+    v => "{{import}}\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n\n" +
+        "five_number <- fivenum(x, na.rm = TRUE)\n" +
+        "names(five_number) <- c('Minimum', 'Q1', 'Median', 'Q3', 'Maximum')\n" +
+        "print(five_number)"
+);
+
+/* =========================
+   STATISTICAL TESTS
+   ========================= */
+
+addScript(
+    10,
+    "Correlation Analysis",
+    "Measure the correlation between two numeric variables.",
+    "testing",
+    [
+        {
+            key: "x",
+            label: "First variable",
+            value: "Height"
+        },
+        {
+            key: "y",
+            label: "Second variable",
+            value: "Weight"
+        },
+        {
+            key: "method",
+            label: "Correlation method",
+            value: "pearson"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "cor.test(\n" +
+        "  data[[" + rString(v.x) + "]],\n" +
+        "  data[[" + rString(v.y) + "]],\n" +
+        "  method = " + rString(v.method) + "\n" +
+        ")"
+    )
+);
+
+
+addScript(
+    11,
+    "One-Way ANOVA",
+    "Compare the means of two or more independent groups.",
+    "testing",
+    [
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Height"
+        },
+        {
+            key: "group",
+            label: "Treatment variable",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "response_values <- data[[" + rString(v.response) + "]]\n" +
+        "group_values <- as.factor(data[[" + rString(v.group) + "]])\n\n" +
+
+        "# Validate input variables\n" +
+        "if (!is.numeric(response_values)) {\n" +
+        "  stop('The response variable must be numeric.')\n" +
+        "}\n\n" +
+
+        "# Prepare complete observations\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = response_values,\n" +
+        "  group = group_values\n" +
+        ")\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$group <- droplevels(analysis_data$group)\n\n" +
+
+        "# Check group and sample requirements\n" +
+        "if (nlevels(analysis_data$group) < 2) {\n" +
+        "  stop('At least two groups with valid observations are required.')\n" +
+        "}\n\n" +
+        "if (nrow(analysis_data) <= nlevels(analysis_data$group)) {\n" +
+        "  stop('Insufficient observations to estimate ANOVA residual variance.')\n" +
+        "}\n\n" +
+
+        "# Perform One-Way ANOVA\n" +
+        "model <- aov(response ~ group, data = analysis_data)\n\n" +
+        "summary(model)\n\n" +
+
+        "# Tukey post-hoc comparison\n" +
+        "TukeyHSD(model)"
+    )
+);
+
+
+addScript(
+    12,
+    "Kruskal-Wallis Test",
+    "Nonparametric alternative to one-way ANOVA.",
+    "testing",
+    [
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Height"
+        },
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "kruskal.test(\n" +
+        "  data[[" + rString(v.response) + "]] ~\n" +
+        "  as.factor(data[[" + rString(v.group) + "]]),\n" +
+        "  data = data\n" +
+        ")"
+    )
+);
+
+addScript(
+    13,
+    "Independent Samples t-Test",
+    "Compare the means of two independent groups.",
+    "testing",
+    [
+        {
+            key: "response",
+            label: "Numeric variable",
+            value: "Height"
+        },
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "t.test(\n" +
+        "  data[[" + rString(v.response) + "]] ~\n" +
+        "  as.factor(data[[" + rString(v.group) + "]]),\n" +
+        "  data = data\n" +
+        ")"
+    )
+);
+
+/* =========================================================
+   6. VISUALIZATION: BASIC GRAPHS
+   ========================================================= */
+
+addScript(
+    14,
+    "Histogram",
+    "Display the distribution of a numeric variable.",
+    "viz_basic",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "hist_fill <- 'darkseagreen'\n" +
+        "hist_border <- 'black'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.variable + ")) +\n" +
+        "  geom_histogram(bins = 15, fill = hist_fill, color = hist_border) +\n" +
+        "  labs(title = 'Histogram', x = " + rString(v.variable) +
+        ", y = 'Frequency') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    15,
+    "Bar Graph",
+    "Visualize the frequency of categorical variables.",
+    "viz_basic",
+    [
+        {
+            key: "variable",
+            label: "Categorical variable",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit this value\n" +
+        "# ==========================================\n" +
+        "bar_fill <- 'darkseagreen'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.variable + ")) +\n" +
+        "  geom_bar(fill = bar_fill) +\n" +
+        "  labs(title = 'Bar Graph', x = " + rString(v.variable) +
+        ", y = 'Frequency') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    16,
+    "Grouped Bar Graph",
+    "Compare frequencies across two categorical variables.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "First categorical variable",
+            value: "Treatment"
+        },
+        {
+            key: "group",
+            label: "Second categorical variable",
+            value: "Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these colors\n" +
+        "# Add or remove colors to match your groups\n" +
+        "# ==========================================\n" +
+        "group_colors <- c('darkseagreen', 'skyblue', 'tomato', 'goldenrod')\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", fill = " + v.group + ")) +\n" +
+        "  geom_bar(position = 'dodge') +\n" +
+        "  scale_fill_manual(values = group_colors) +\n" +
+        "  labs(title = 'Grouped Bar Graph', x = " + rString(v.x) +
+        ", fill = " + rString(v.group) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    17,
+    "Stacked Bar Graph",
+    "Show the composition of categories across groups.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "X-axis variable",
+            value: "Treatment"
+        },
+        {
+            key: "fill",
+            label: "Stacking variable",
+            value: "Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these colors\n" +
+        "# Add or remove colors to match your groups\n" +
+        "# ==========================================\n" +
+        "group_colors <- c('darkseagreen', 'skyblue', 'tomato', 'goldenrod')\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", fill = " + v.fill + ")) +\n" +
+        "  geom_bar(position = 'stack') +\n" +
+        "  scale_fill_manual(values = group_colors) +\n" +
+        "  labs(title = 'Stacked Bar Graph', x = " + rString(v.x) +
+        ", fill = " + rString(v.fill) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    18,
+    "Line Graph",
+    "Show changes in a numeric variable over time.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "Time or x-axis variable",
+            value: "Time"
+        },
+        {
+            key: "y",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "line_color <- 'darkgreen'\n" +
+        "point_color <- 'black'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", y = " + v.y + ")) +\n" +
+        "  geom_line(color = line_color, linewidth = 1) +\n" +
+        "  geom_point(color = point_color, size = 2) +\n" +
+        "  labs(title = 'Line Graph', x = " + rString(v.x) +
+        ", y = " + rString(v.y) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    19,
+    "Scatter Plot",
+    "Examine the relationship between two numeric variables.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "X variable",
+            value: "Height"
+        },
+        {
+            key: "y",
+            label: "Y variable",
+            value: "Weight"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit this value\n" +
+        "# ==========================================\n" +
+        "point_color <- 'darkgreen'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", y = " + v.y + ")) +\n" +
+        "  geom_point(color = point_color, size = 3) +\n" +
+        "  labs(title = 'Scatter Plot', x = " + rString(v.x) +
+        ", y = " + rString(v.y) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    20,
+    "Scatter Plot with Regression Line",
+    "Display a linear trend between two numeric variables.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "X variable",
+            value: "Height"
+        },
+        {
+            key: "y",
+            label: "Y variable",
+            value: "Weight"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "point_color <- 'darkgreen'\n" +
+        "regression_color <- 'red'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", y = " + v.y + ")) +\n" +
+        "  geom_point(color = point_color) +\n" +
+        "  geom_smooth(method = 'lm', se = TRUE, color = regression_color) +\n" +
+        "  labs(title = 'Scatter Plot with Regression Line') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    21,
+    "Boxplot",
+    "Compare distributions and identify potential outliers.",
+    "viz_basic",
+    [
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        },
+        {
+            key: "response",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "box_fill <- 'darkseagreen'\n" +
+        "border_color <- 'black'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.group + ", y = " + v.response + ")) +\n" +
+        "  geom_boxplot(fill = box_fill, color = border_color) +\n" +
+        "  labs(title = 'Boxplot', x = " + rString(v.group) +
+        ", y = " + rString(v.response) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    22,
+    "Density Plot",
+    "Display the estimated probability density of a numeric variable.",
+    "viz_basic",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "density_fill <- 'darkseagreen'\n" +
+        "density_border <- 'darkgreen'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.variable + ")) +\n" +
+        "  geom_density(fill = density_fill, color = density_border, alpha = 0.5) +\n" +
+        "  labs(title = 'Density Plot', x = " + rString(v.variable) +
+        ", y = 'Density') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    23,
+    "Violin Plot",
+    "Compare distributions across treatment groups.",
+    "viz_basic",
+    [
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        },
+        {
+            key: "response",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "violin_fill <- 'darkseagreen'\n" +
+        "box_fill <- 'white'\n" +
+        "border_color <- 'black'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.group + ", y = " + v.response + ")) +\n" +
+        "  geom_violin(fill = violin_fill, color = border_color, alpha = 0.7) +\n" +
+        "  geom_boxplot(width = 0.12, fill = box_fill, color = border_color) +\n" +
+        "  labs(title = 'Violin Plot') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    24,
+    "Area Graph",
+    "Display changes in a numeric variable over time using filled areas.",
+    "viz_basic",
+    [
+        {
+            key: "x",
+            label: "Time variable",
+            value: "Time"
+        },
+        {
+            key: "y",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# ==========================================\n" +
+        "# COLOR CUSTOMIZATION - edit these values\n" +
+        "# ==========================================\n" +
+        "area_fill <- 'darkseagreen'\n" +
+        "line_color <- 'darkgreen'\n\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.x + ", y = " + v.y + ")) +\n" +
+        "  geom_area(fill = area_fill, alpha = 0.6) +\n" +
+        "  geom_line(color = line_color) +\n" +
+        "  labs(title = 'Area Graph') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+/* =========================================================
+   7. VISUALIZATION: STATISTICAL DISTRIBUTION
+   ========================================================= */
+
+addScript(
+    25,
+    "Normal Q-Q Plot",
+    "Assess whether a numeric variable approximately follows a normal distribution.",
+    "viz_distribution",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(sample = " + v.variable + ")) +\n" +
+        "  stat_qq() +\n" +
+        "  stat_qq_line(color = 'red') +\n" +
+        "  labs(title = 'Normal Q-Q Plot') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    26,
+    "Histogram with Density Curve",
+    "Display a histogram together with its density estimate.",
+    "viz_distribution",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.variable + ")) +\n" +
+        "  geom_histogram(aes(y = after_stat(density)), bins = 15,\n" +
+        "                 fill = 'darkseagreen', color = 'black') +\n" +
+        "  geom_density(color = 'red', linewidth = 1) +\n" +
+        "  labs(title = 'Histogram with Density Curve') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    27,
+    "Empirical Cumulative Distribution",
+    "Visualize the cumulative distribution of a numeric variable.",
+    "viz_distribution",
+    [
+        {
+            key: "variable",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.variable + ")) +\n" +
+        "  stat_ecdf(geom = 'step', color = 'darkgreen') +\n" +
+        "  labs(title = 'Empirical Cumulative Distribution',\n" +
+        "       x = " + rString(v.variable) + ", y = 'Cumulative Probability') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    28,
+    "Ridgeline Plot",
+    "Compare distributions across multiple groups.",
+    "viz_distribution",
+    [
+        {
+            key: "group",
+            label: "Grouping variable",
+            value: "Treatment"
+        },
+        {
+            key: "response",
+            label: "Numeric variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(ggridges)\n\n" +
+        "ggplot(data, aes(x = " + v.response + ", y = " + v.group + ")) +\n" +
+        "  geom_density_ridges(fill = 'darkseagreen', alpha = 0.7) +\n" +
+        "  labs(title = 'Ridgeline Plot') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2", "ggridges"]
+);
+
+/* =========================================================
+   8. VISUALIZATION: STATISTICAL DIAGNOSTICS
+   ========================================================= */
+
+addScript(
+    29,
+    "Regression Diagnostic Plots",
+    "Generate standard diagnostic plots for a linear regression model.",
+    "viz_diagnostics",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictor", label: "Predictor variable", value: "Fertilizer" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  predictor = data[[" + rString(v.predictor) + "]]\n" +
+        ")\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "if (!is.numeric(analysis_data$response) || !is.numeric(analysis_data$predictor)) stop('Both selected variables must be numeric.')\n" +
+        "model <- lm(response ~ predictor, data = analysis_data)\n\n" +
+        "par(mfrow = c(2, 2))\n" +
+        "plot(model)\n" +
+        "par(mfrow = c(1, 1))"
+    )
+);
+
+addScript(
+    30,
+    "Residual vs Fitted Plot",
+    "Check for nonlinearity and unequal variance in regression residuals.",
+    "viz_diagnostics",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictor", label: "Predictor variable", value: "Fertilizer" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  predictor = data[[" + rString(v.predictor) + "]]\n" +
+        ")\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "if (!is.numeric(analysis_data$response) || !is.numeric(analysis_data$predictor)) stop('Both selected variables must be numeric.')\n" +
+        "model <- lm(response ~ predictor, data = analysis_data)\n\n" +
+        "diagnostics <- data.frame(Fitted = fitted(model), Residuals = residuals(model))\n\n" +
+        "ggplot(diagnostics, aes(x = Fitted, y = Residuals)) +\n" +
+        "  geom_point() +\n" +
+        "  geom_hline(yintercept = 0, linetype = 'dashed', color = 'red') +\n" +
+        "  labs(title = 'Residual vs Fitted Plot') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    31,
+    "Cook's Distance Plot",
+    "Identify potentially influential observations in regression.",
+    "viz_diagnostics",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictor", label: "Predictor variable", value: "Fertilizer" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  predictor = data[[" + rString(v.predictor) + "]]\n" +
+        ")\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "if (!is.numeric(analysis_data$response) || !is.numeric(analysis_data$predictor)) stop('Both selected variables must be numeric.')\n" +
+        "model <- lm(response ~ predictor, data = analysis_data)\n\n" +
+        "plot(cooks.distance(model), type = 'h',\n" +
+        "     main = \"Cook's Distance\",\n" +
+        "     ylab = \"Cook's Distance\",\n" +
+        "     xlab = 'Observation')\n\n" +
+        "abline(h = 4 / nrow(analysis_data), col = 'red', lty = 2)"
+    )
+);
+
+addScript(
+    32,
+    "Scale-Location Plot",
+    "Check whether residual variance is approximately constant.",
+    "viz_diagnostics",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictor", label: "Predictor variable", value: "Fertilizer" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  predictor = data[[" + rString(v.predictor) + "]]\n" +
+        ")\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "if (!is.numeric(analysis_data$response) || !is.numeric(analysis_data$predictor)) stop('Both selected variables must be numeric.')\n" +
+        "model <- lm(response ~ predictor, data = analysis_data)\n\n" +
+        "plot(model, which = 3)"
+    )
+);
+
+/* =========================================================
+   9. VISUALIZATION: RELATIONSHIP AND MULTIVARIATE
+   ========================================================= */
+
+addScript(
+    33,
+    "Correlation Heatmap",
+    "Visualize correlations among multiple numeric variables.",
+    "viz_multivariate",
+    [
+        {
+            key: "columns",
+            label: "Numeric columns separated by commas",
+            value: "Height, Weight, Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(reshape2)\n\n" +
+        "numeric_data <- data[c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")]\n\n" +
+        "cor_matrix <- cor(numeric_data, use = 'complete.obs')\n" +
+        "cor_long <- melt(cor_matrix)\n\n" +
+        "ggplot(cor_long, aes(Var1, Var2, fill = value)) +\n" +
+        "  geom_tile(color = 'white') +\n" +
+        "  geom_text(aes(label = round(value, 2))) +\n" +
+        "  scale_fill_gradient2(low = 'blue', mid = 'white', high = 'red',\n" +
+        "                       midpoint = 0, limits = c(-1, 1)) +\n" +
+        "  labs(title = 'Correlation Heatmap', fill = 'Correlation') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2", "reshape2"]
+);
+
+addScript(
+    34,
+    "Scatterplot Matrix",
+    "Examine pairwise relationships among numeric variables.",
+    "viz_multivariate",
+    [
+        {
+            key: "columns",
+            label: "Numeric columns separated by commas",
+            value: "Height, Weight, Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(GGally)\n\n" +
+        "numeric_data <- data[c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")]\n\n" +
+        "ggpairs(numeric_data)"
+    ),
+    ["GGally"]
+);
+
+addScript(
+    35,
+    "PCA Biplot",
+    "Explore multivariate patterns and variable contributions using PCA.",
+    "viz_multivariate",
+    [
+        {
+            key: "columns",
+            label: "Numeric columns separated by commas",
+            value: "Height, Weight, Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(factoextra)\n\n" +
+        "numeric_data <- data[c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")]\n\n" +
+        "numeric_data <- na.omit(numeric_data)\n" +
+        "pca_result <- prcomp(numeric_data, scale. = TRUE)\n\n" +
+        "fviz_pca_biplot(pca_result,\n" +
+        "                repel = TRUE,\n" +
+        "                col.var = 'red',\n" +
+        "                col.ind = 'darkgreen')"
+    ),
+    ["factoextra"]
+);
+
+addScript(
+    36,
+    "Cluster Dendrogram",
+    "Visualize hierarchical clustering among observations.",
+    "viz_multivariate",
+    [
+        {
+            key: "columns",
+            label: "Numeric columns separated by commas",
+            value: "Height, Weight, Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "numeric_data <- data[c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")]\n\n" +
+        "numeric_data <- na.omit(numeric_data)\n" +
+        "distance <- dist(scale(numeric_data))\n" +
+        "cluster <- hclust(distance, method = 'ward.D2')\n\n" +
+        "plot(cluster, main = 'Cluster Dendrogram',\n" +
+        "     xlab = '', sub = '')"
+    )
+);
+
+addScript(
+    37,
+    "Interaction Plot",
+    "Visualize possible interactions between two treatment factors.",
+    "viz_multivariate",
+    [
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Yield"
+        },
+        {
+            key: "factor1",
+            label: "First treatment factor",
+            value: "Fertilizer"
+        },
+        {
+            key: "factor2",
+            label: "Second treatment factor",
+            value: "Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "interaction.plot(\n" +
+        "  x.factor = data[[" + rString(v.factor1) + "]],\n" +
+        "  trace.factor = data[[" + rString(v.factor2) + "]],\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  fun = mean,\n" +
+        "  type = 'b',\n" +
+        "  col = 1:5,\n" +
+        "  xlab = " + rString(v.factor1) + ",\n" +
+        "  ylab = " + rString(v.response) + ",\n" +
+        "  trace.label = " + rString(v.factor2) + "\n" +
+        ")"
+    )
+);
+
+/* =========================================================
+   10. VISUALIZATION: CROP AND AGRICULTURAL RESEARCH
+   ========================================================= */
+
+addScript(
+    38,
+    "Crop Growth Trend",
+    "Track crop growth measurements across observation periods.",
+    "viz_agriculture",
+    [
+        {
+            key: "time",
+            label: "Observation period",
+            value: "Week"
+        },
+        {
+            key: "growth",
+            label: "Growth measurement",
+            value: "Height"
+        },
+        {
+            key: "group",
+            label: "Treatment or variety",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.time + ", y = " + v.growth +
+        ", color = " + v.group + ", group = " + v.group + ")) +\n" +
+        "  stat_summary(fun = mean, geom = 'line', linewidth = 1) +\n" +
+        "  stat_summary(fun = mean, geom = 'point', size = 2) +\n" +
+        "  labs(title = 'Crop Growth Trend',\n" +
+        "       x = " + rString(v.time) + ", y = " +
+        rString(v.growth) + ", color = " + rString(v.group) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    39,
+    "Crop Yield Comparison",
+    "Compare crop yield across varieties or treatments.",
+    "viz_agriculture",
+    [
+        {
+            key: "group",
+            label: "Variety or treatment",
+            value: "Variety"
+        },
+        {
+            key: "yield",
+            label: "Yield variable",
+            value: "Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.group + ", y = " + v.yield + ")) +\n" +
+        "  geom_boxplot(fill = 'darkseagreen') +\n" +
+        "  labs(title = 'Crop Yield Comparison',\n" +
+        "       x = " + rString(v.group) + ", y = " +
+        rString(v.yield) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    40,
+    "Treatment Mean with Confidence Interval",
+    "Compare treatment means using 95% confidence intervals.",
+    "viz_agriculture",
+    [
+        {
+            key: "group",
+            label: "Treatment variable",
+            value: "Treatment"
+        },
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "summary_data <- aggregate(\n" +
+        "  data[[" + rString(v.response) + "]],\n" +
+        "  by = list(Treatment = data[[" + rString(v.group) + "]]),\n" +
+        "  FUN = function(x) c(\n" +
+        "    Mean = mean(x, na.rm = TRUE),\n" +
+        "    SD = sd(x, na.rm = TRUE),\n" +
+        "    N = sum(!is.na(x))\n" +
+        "  )\n" +
+        ")\n\n" +
+        "summary_data <- data.frame(\n" +
+        "  Treatment = summary_data$Treatment,\n" +
+        "  Mean = summary_data[[2]][, 'Mean'],\n" +
+        "  SD = summary_data[[2]][, 'SD'],\n" +
+        "  N = summary_data[[2]][, 'N']\n" +
+        ")\n\n" +
+        "summary_data$SE <- summary_data$SD / sqrt(summary_data$N)\n" +
+        "summary_data$CI <- qt(0.975, summary_data$N - 1) * summary_data$SE\n\n" +
+        "ggplot(summary_data, aes(x = Treatment, y = Mean)) +\n" +
+        "  geom_col(fill = 'darkseagreen', width = 0.65) +\n" +
+        "  geom_errorbar(aes(ymin = Mean - CI, ymax = Mean + CI), width = 0.2) +\n" +
+        "  labs(title = 'Treatment Means with 95% Confidence Intervals') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    41,
+    "Germination Percentage",
+    "Calculate and visualize germination percentage by treatment.",
+    "viz_agriculture",
+    [
+        {
+            key: "group",
+            label: "Treatment or variety",
+            value: "Treatment"
+        },
+        {
+            key: "germinated",
+            label: "Number germinated",
+            value: "Germinated"
+        },
+        {
+            key: "total",
+            label: "Total seeds",
+            value: "Total"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "data$Germination_Percentage <-\n" +
+        "  (data[[" + rString(v.germinated) + "]] / data[[" +
+        rString(v.total) + "]]) * 100\n\n" +
+        "summary_data <- aggregate(\n" +
+        "  Germination_Percentage ~ " + v.group + ",\n" +
+        "  data = data,\n" +
+        "  FUN = mean,\n" +
+        "  na.rm = TRUE\n" +
+        ")\n\n" +
+        "ggplot(summary_data, aes(x = " + v.group +
+        ", y = Germination_Percentage)) +\n" +
+        "  geom_col(fill = 'darkseagreen') +\n" +
+        "  labs(title = 'Germination Percentage',\n" +
+        "       y = 'Germination (%)') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    42,
+    "Disease Severity Progression",
+    "Monitor disease severity across observation dates.",
+    "viz_agriculture",
+    [
+        {
+            key: "time",
+            label: "Observation time",
+            value: "Week"
+        },
+        {
+            key: "severity",
+            label: "Disease severity",
+            value: "Severity"
+        },
+        {
+            key: "group",
+            label: "Treatment",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.time + ", y = " + v.severity +
+        ", color = " + v.group + ", group = " + v.group + ")) +\n" +
+        "  stat_summary(fun = mean, geom = 'line', linewidth = 1) +\n" +
+        "  stat_summary(fun = mean, geom = 'point', size = 2) +\n" +
+        "  labs(title = 'Disease Severity Progression',\n" +
+        "       x = " + rString(v.time) + ", y = " +
+        rString(v.severity) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    43,
+    "AUDPC Calculation",
+    "Calculate the Area Under the Disease Progress Curve from repeated disease observations.",
+    "viz_agriculture",
+    [
+        {
+            key: "time",
+            label: "Observation time variable",
+            value: "Week"
+        },
+        {
+            key: "severity",
+            label: "Disease severity variable",
+            value: "Severity"
+        },
+        {
+            key: "group",
+            label: "Treatment or sample group",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(dplyr)\n\n" +
+        "audpc_function <- function(time, severity) {\n" +
+        "  ord <- order(time)\n" +
+        "  time <- time[ord]\n" +
+        "  severity <- severity[ord]\n" +
+        "  sum(diff(time) * (head(severity, -1) + tail(severity, -1)) / 2)\n" +
+        "}\n\n" +
+        "audpc_results <- data %>%\n" +
+        "  group_by(" + v.group + ") %>%\n" +
+        "  summarise(\n" +
+        "    AUDPC = audpc_function(" + v.time + ", " + v.severity + "),\n" +
+        "    .groups = 'drop'\n" +
+        "  )\n\n" +
+        "print(audpc_results)"
+    ),
+    ["dplyr"]
+);
+
+addScript(
+    44,
+    "Dose-Response Curve",
+    "Model the response to different application doses.",
+    "viz_agriculture",
+    [
+        {
+            key: "dose",
+            label: "Dose variable",
+            value: "Dose"
+        },
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Response"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(drc)\n\n" +
+        "model <- drm(\n" +
+        "  " + v.response + " ~ " + v.dose + ",\n" +
+        "  data = data,\n" +
+        "  fct = LL.4()\n" +
+        ")\n\n" +
+        "summary(model)\n\n" +
+        "plot(model, type = 'all',\n" +
+        "     main = 'Dose-Response Curve',\n" +
+        "     xlab = " + rString(v.dose) + ",\n" +
+        "     ylab = " + rString(v.response) + ")"
+    ),
+    ["ggplot2", "drc"]
+);
+
+addScript(
+    45,
+    "Phenological Growth Stages",
+    "Visualize the duration or timing of crop growth stages.",
+    "viz_agriculture",
+    [
+        {
+            key: "stage",
+            label: "Growth stage",
+            value: "Stage"
+        },
+        {
+            key: "days",
+            label: "Days after planting",
+            value: "Days"
+        },
+        {
+            key: "group",
+            label: "Crop variety",
+            value: "Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.days + ", y = " + v.stage +
+        ", color = " + v.group + ")) +\n" +
+        "  geom_point(size = 3) +\n" +
+        "  labs(title = 'Phenological Growth Stages',\n" +
+        "       x = 'Days After Planting', y = 'Growth Stage') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    46,
+    "Environmental Trend",
+    "Plot temperature, humidity, rainfall, or other environmental measurements over time.",
+    "viz_agriculture",
+    [
+        {
+            key: "time",
+            label: "Time variable",
+            value: "Time"
+        },
+        {
+            key: "variable",
+            label: "Environmental variable",
+            value: "Temperature"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.time + ", y = " + v.variable + ")) +\n" +
+        "  geom_line(color = 'darkgreen', linewidth = 0.8) +\n" +
+        "  geom_point(size = 1.5) +\n" +
+        "  labs(title = 'Environmental Trend',\n" +
+        "       x = " + rString(v.time) + ", y = " +
+        rString(v.variable) + ") +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    47,
+    "Faceted Treatment Growth",
+    "Compare growth trends separately for each treatment or variety.",
+    "viz_agriculture",
+    [
+        {
+            key: "time",
+            label: "Time variable",
+            value: "Week"
+        },
+        {
+            key: "response",
+            label: "Growth variable",
+            value: "Height"
+        },
+        {
+            key: "group",
+            label: "Treatment variable",
+            value: "Treatment"
+        },
+        {
+            key: "facet",
+            label: "Variable for separate panels",
+            value: "Variety"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.time + ", y = " + v.response +
+        ", color = " + v.group + ", group = " + v.group + ")) +\n" +
+        "  stat_summary(fun = mean, geom = 'line', linewidth = 1) +\n" +
+        "  stat_summary(fun = mean, geom = 'point', size = 2) +\n" +
+        "  facet_wrap(~ " + v.facet + ") +\n" +
+        "  labs(title = 'Growth Trends by Group') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    48,
+    "Genotype by Environment Heatmap",
+    "Visualize genotype performance across different environments.",
+    "viz_agriculture",
+    [
+        {
+            key: "genotype",
+            label: "Genotype variable",
+            value: "Genotype"
+        },
+        {
+            key: "environment",
+            label: "Environment variable",
+            value: "Environment"
+        },
+        {
+            key: "response",
+            label: "Performance variable",
+            value: "Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(dplyr)\n\n" +
+        "summary_data <- data %>%\n" +
+        "  group_by(" + v.genotype + ", " + v.environment + ") %>%\n" +
+        "  summarise(Mean = mean(" + v.response +
+        ", na.rm = TRUE), .groups = 'drop')\n\n" +
+        "ggplot(summary_data, aes(x = " + v.environment +
+        ", y = " + v.genotype + ", fill = Mean)) +\n" +
+        "  geom_tile(color = 'white') +\n" +
+        "  geom_text(aes(label = round(Mean, 2))) +\n" +
+        "  scale_fill_gradient(low = 'white', high = 'darkgreen') +\n" +
+        "  labs(title = 'Genotype by Environment Heatmap', fill = 'Mean') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2", "dplyr"]
+);
+
+addScript(
+    49,
+    "GGE Biplot",
+    "Perform genotype plus genotype-by-environment analysis for multi-environment trials.",
+    "viz_agriculture",
+    [
+        {
+            key: "genotype",
+            label: "Genotype variable",
+            value: "Genotype"
+        },
+        {
+            key: "environment",
+            label: "Environment variable",
+            value: "Environment"
+        },
+        {
+            key: "response",
+            label: "Response variable",
+            value: "Yield"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(metan)\n\n" +
+        "gge_data <- data %>%\n" +
+        "  group_by(" + v.genotype + ", " + v.environment + ") %>%\n" +
+        "  summarise(" + v.response + " = mean(" + v.response +
+        ", na.rm = TRUE), .groups = 'drop')\n\n" +
+        "gge_model <- gge(\n" +
+        "  gge_data,\n" +
+        "  env = " + rString(v.environment) + ",\n" +
+        "  gen = " + rString(v.genotype) + ",\n" +
+        "  resp = " + rString(v.response) + "\n" +
+        ")\n\n" +
+        "plot(gge_model)"
+    ),
+    ["metan", "dplyr"]
+);
+
+/* =========================================================
+   11. VISUALIZATION: QUALITY CONTROL AND SPECIALIZED
+   ========================================================= */
+
+addScript(
+    50,
+    "Individuals Control Chart",
+    "Monitor individual measurements over time.",
+    "viz_quality",
+    [
+        {
+            key: "variable",
+            label: "Measurement variable",
+            value: "Weight"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(qcc)\n\n" +
+        "x <- data[[" + rString(v.variable) + "]]\n" +
+        "x <- na.omit(x)\n\n" +
+        "qcc(x, type = 'xbar.one',\n" +
+        "    title = 'Individuals Control Chart')"
+    ),
+    ["qcc"]
+);
+
+addScript(
+    51,
+    "X-bar and R Control Chart",
+    "Monitor process averages and variation using subgroup data.",
+    "viz_quality",
+    [
+        {
+            key: "variable",
+            label: "Measurement variable",
+            value: "Weight"
+        },
+        {
+            key: "group",
+            label: "Subgroup variable",
+            value: "Batch"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(qcc)\n\n" +
+        "data$Subgroup <- as.factor(data[[" + rString(v.group) + "]])\n\n" +
+        "subgroups <- split(\n" +
+        "  data[[" + rString(v.variable) + "]],\n" +
+        "  data$Subgroup\n" +
+        ")\n\n" +
+        "subgroups <- lapply(subgroups, function(x) x[!is.na(x)])\n" +
+        "subgroups <- subgroups[lengths(subgroups) > 0]\n\n" +
+        "qcc(subgroups, type = 'xbar')\n" +
+        "qcc(subgroups, type = 'R')"
+    ),
+    ["qcc"]
+);
+
+addScript(
+    52,
+    "Pareto Chart",
+    "Identify the most frequent causes of defects or problems.",
+    "viz_quality",
+    [
+        {
+            key: "variable",
+            label: "Defect or cause variable",
+            value: "Defect"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(qcc)\n\n" +
+        "freq <- table(data[[" + rString(v.variable) + "]])\n\n" +
+        "pareto.chart(freq,\n" +
+        "             main = 'Pareto Chart',\n" +
+        "             ylab = 'Frequency')"
+    ),
+    ["qcc"]
+);
+
+addScript(
+    53,
+    "Volcano Plot",
+    "Display effect size against statistical significance from a comparison analysis.",
+    "viz_quality",
+    [
+        { key: "effect", label: "Effect size or log fold-change variable", value: "log2FC" },
+        { key: "pvalue", label: "P-value variable", value: "PValue" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "plot_data <- data.frame(\n" +
+        "  effect = data[[" + rString(v.effect) + "]],\n" +
+        "  pvalue = data[[" + rString(v.pvalue) + "]]\n" +
+        ")\n" +
+        "if (!is.numeric(plot_data$effect) || !is.numeric(plot_data$pvalue)) {\n" +
+        "  stop('Effect size and p-value columns must be numeric.')\n" +
+        "}\n" +
+        "plot_data <- plot_data[complete.cases(plot_data), ]\n" +
+        "if (any(plot_data$pvalue < 0 | plot_data$pvalue > 1)) {\n" +
+        "  stop('P-values must be between 0 and 1.')\n" +
+        "}\n" +
+        "plot_data$neg_log10_p <- -log10(pmax(plot_data$pvalue, .Machine$double.xmin))\n\n" +
+        "ggplot(plot_data, aes(x = effect, y = neg_log10_p)) +\n" +
+        "  geom_point(alpha = 0.7) +\n" +
+        "  geom_hline(yintercept = -log10(0.05), linetype = 'dashed', color = 'red') +\n" +
+        "  labs(title = 'Volcano Plot', x = " + rString(v.effect) + ", y = '-log10(p-value)') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    54,
+    "Missing Data Visualization",
+    "Visualize patterns of missing observations.",
+    "viz_quality",
+    [],
+    v => (
+        "{{import}}\n" +
+        "library(naniar)\n\n" +
+        "vis_miss(data)\n\n" +
+        "gg_miss_var(data)"
+    ),
+    ["naniar"]
+);
+
+addScript(
+    55,
+    "Postharvest Quality Trend",
+    "Monitor postharvest quality measurements over storage time.",
+    "viz_quality",
+    [
+        {
+            key: "time",
+            label: "Storage time",
+            value: "Day"
+        },
+        {
+            key: "quality",
+            label: "Quality variable",
+            value: "Firmness"
+        },
+        {
+            key: "group",
+            label: "Treatment or storage condition",
+            value: "Treatment"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "ggplot(data, aes(x = " + v.time + ", y = " + v.quality +
+        ", color = " + v.group + ", group = " + v.group + ")) +\n" +
+        "  stat_summary(fun = mean, geom = 'line', linewidth = 1) +\n" +
+        "  stat_summary(fun = mean, geom = 'point', size = 2) +\n" +
+        "  labs(title = 'Postharvest Quality Trend') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+/* =========================================================
+   12. AGRICULTURAL RESEARCH SCRIPTS
+   ========================================================= */
+
+addScript(
+    56,
+    "Plant Growth Monitoring",
+    "Summarize plant growth measurements by treatment.",
+    "agriculture",
+    [
+        {
+            key: "group",
+            label: "Treatment variable",
+            value: "Treatment"
+        },
+        {
+            key: "height",
+            label: "Plant height variable",
+            value: "Height"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "aggregate(\n" +
+        "  data[[" + rString(v.height) + "]],\n" +
+        "  by = list(Treatment = data[[" + rString(v.group) + "]]),\n" +
+        "  FUN = function(x) {\n" +
+        "    c(\n" +
+        "      Mean = mean(x, na.rm = TRUE),\n" +
+        "      SD = sd(x, na.rm = TRUE),\n" +
+        "      Min = min(x, na.rm = TRUE),\n" +
+        "      Max = max(x, na.rm = TRUE)\n" +
+        "    )\n" +
+        "  }\n" +
+        ")"
+    )
+);
+
+addScript(
+    57,
+    "Microbial Count Summary",
+    "Summarize microbial counts across samples or treatments.",
+    "agriculture",
+    [
+        {
+            key: "group",
+            label: "Treatment or sample group",
+            value: "Treatment"
+        },
+        {
+            key: "count",
+            label: "Microbial count variable",
+            value: "Microbial_Count"
+        }
+    ],
+    v => (
+        "{{import}}\n" +
+        "aggregate(\n" +
+        "  data[[" + rString(v.count) + "]],\n" +
+        "  by = list(Group = data[[" + rString(v.group) + "]]),\n" +
+        "  FUN = function(x) {\n" +
+        "    c(\n" +
+        "      Mean = mean(x, na.rm = TRUE),\n" +
+        "      SD = sd(x, na.rm = TRUE),\n" +
+        "      Median = median(x, na.rm = TRUE)\n" +
+        "    )\n" +
+        "  }\n" +
+        ")"
+    )
+);
+
+/* =========================================================
+   13. SCRIPT CUSTOMIZATION
+   ========================================================= */
+
+function generateScriptCode(script, values = {}) {
+    const defaults = {};
+
+    script.fields.forEach(field => {
+        defaults[field.key] = field.value;
+    });
+
+    const settings = {
+        ...defaults,
+        ...values
+    };
+
+    let code = script.code(settings);
+
+    const importCode = rImport(
+        getActiveDatasetFilename(),
+        "data"
+    );
+
+    code = code.replace(/\{\{import\}\}\n?/g, importCode);
+
+    return code;
+}
+
+function getFieldValues() {
+    const values = {};
+
+    document.querySelectorAll(".custom-field").forEach(input => {
+        values[input.dataset.key] = input.value;
+    });
+
+    return values;
+}
+
+function getDatasetColumns() {
+    return uploadedDatasetColumns;
+}
+
+
+function isVariableField(field) {
+    const variableKeys = [
+        "variable", "group", "x", "y", "response", "predictor",
+        "factor1", "factor2", "time", "growth", "fill", "facet",
+        "genotype", "environment", "subject", "treatment",
+        "stage", "days", "yield", "germinated", "total",
+        "severity", "dose", "quality", "effect", "pvalue",
+        "height", "count", "var1", "var2", "gene", "gene_id",
+        "protein_id", "band_intensity", "location", "domain",
+        "log2fc", "padj", "baseMean", "expression",
+
+        "before", "after", "covariate", "row", "column",
+        "response1", "response2", "measurement", "control",
+        "sample", "sample_id", "replicate", "block",
+        "condition", "category", "class", "value", "score",
+        "weight", "age", "length", "width", "diameter",
+        "temperature", "humidity", "rainfall", "ph",
+        "nitrogen", "phosphorus", "potassium", "variety",
+        "cultivar", "species", "organism", "location_id",
+        "date", "month", "year", "week", "day", "rep",
+        "id", "reference", "control_group", "comparison"
+    ];
+
+    return variableKeys.includes(
+        String(field.key).toLowerCase()
+    );
+}
+
+
+function renderCustomization(script) {
+    if (!customization) return;
+
+    customization.innerHTML = "";
+
+    if (!script.fields || script.fields.length === 0) {
+        customization.innerHTML =
+            '<p class="empty-message">No customization needed for this script.</p>';
+        return;
+    }
+
+    const columns = getDatasetColumns();
+
+    script.fields.forEach(field => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "custom-field-wrapper";
+
+        const label = document.createElement("label");
+        label.textContent = field.label;
+
+        let input;
+
+        if (columns.length > 0 && isVariableField(field)) {
+            input = document.createElement("select");
+
+            input.innerHTML =
+                '<option value="">Select a variable</option>';
+
+            columns.forEach(column => {
+                const option = document.createElement("option");
+                option.value = column;
+                option.textContent = column;
+                input.appendChild(option);
+            });
+
+            const matchingColumn = columns.find(
+                column =>
+                    column.toLowerCase() ===
+                    String(field.value).toLowerCase()
+            );
+
+            if (matchingColumn) {
+                input.value = matchingColumn;
+            }
+
+        } else {
+            input = document.createElement("input");
+            input.type = "text";
+            input.value = field.value;
+        }
+
+        input.id = "field_" + field.key;
+        input.className = "custom-field";
+        input.dataset.key = field.key;
+
+        input.addEventListener("change", updateCode);
+        input.addEventListener("input", updateCode);
+
+        wrapper.appendChild(label);
+        wrapper.appendChild(input);
+
+        customization.appendChild(wrapper);
+    });
+}
+
+/* =========================================================
+   SELECT AND OPEN A SCRIPT
+   ========================================================= */
+
+function selectScript(script) {
+    if (!script) return;
+
+    activeScript = script;
+
+    if (scriptTitle) {
+        scriptTitle.textContent = script.title;
+    }
+
+    if (scriptDescription) {
+        scriptDescription.textContent = script.description;
+    }
+
+    if (favoriteBtn) {
+        favoriteBtn.disabled = false;
+        updateFavoriteButton();
+    }
+
+    renderCustomization(script);
+    updateCode();
+
+    const explanation = document.getElementById("codeExplanation");
+
+    if (explanation) {
+        explanation.innerHTML = `
+            <p>${escapeHTML(script.description)}</p>
+            <p>
+                This script belongs to the
+                <strong>${escapeHTML(categoryLabels[script.category] || script.category)}</strong>
+                category.
+            </p>
+            <p>Review the generated R code and customize its variables before using it.</p>
+        `;
+    }
+
+    document.querySelectorAll(".script-card").forEach(card => {
+        card.classList.toggle(
+            "selected",
+            String(card.dataset.id) === String(script.id)
+        );
+    });
+
+    showStatus(script.title + " selected successfully.");
+}
+
+/* =========================================================
+   14. DISPLAY CODE
+   ========================================================= */
+
+function updateCode() {
+    if (!activeScript) return;
+
+    const values = getFieldValues();
+
+    currentCode = generateScriptCode(
+        activeScript,
+        values
+    );
+
+    if (editor) {
+        editor.value = currentCode;
+    }
+
+    if (codePreview) {
+        codePreview.textContent = currentCode;
+
+        if (window.Prism) {
+            Prism.highlightElement(codePreview);
+        }
+    }
+
+    const hasCode = currentCode.trim().length > 0;
+
+    if (copyBtn) {
+        copyBtn.disabled = !hasCode;
+    }
+
+    if (downloadBtn) {
+        downloadBtn.disabled = !hasCode;
+    }
+}
+
+/* =========================================================
+   15. FAVORITES
+   ========================================================= */
+
+function isFavorite(id) {
+    return favorites.includes(id);
+}
+
+function updateFavoriteButton() {
+    if (!favoriteBtn || !activeScript) return;
+
+    favoriteBtn.textContent = isFavorite(activeScript.id)
+        ? "★ Remove Favorite"
+        : "☆ Add to Favorites";
+}
+
+if (favoriteBtn) {
+    favoriteBtn.addEventListener("click", () => {
+        if (!activeScript) return;
+
+        if (isFavorite(activeScript.id)) {
+            favorites = favorites.filter(
+                id => id !== activeScript.id
+            );
+        } else {
+            favorites.push(activeScript.id);
+        }
+
+        saveFavorites();
+        updateFavoriteButton();
+        renderScripts();
+
+        showStatus("Favorites updated.");
+    });
+}
+
+if (favoritesBtn) {
+    favoritesBtn.addEventListener("click", () => {
+        if (packageLibraryView) packageLibraryView.hidden = true;
+        if (searchInput && searchInput.parentElement) searchInput.parentElement.hidden = false;
+        if (scriptList) scriptList.hidden = false;
+        if (editor) editor.hidden = false;
+        document.querySelectorAll('.category[data-category]').forEach(button => button.classList.remove("active"));
+        activeCategory = "all";
+        showingFavorites = !showingFavorites;
+
+        favoritesBtn.classList.toggle(
+            "active",
+            showingFavorites
+        );
+
+        renderScripts();
+    });
+}
+
+/* =========================================================
+   16. CATEGORY FILTERS
+   ========================================================= */
+
+function createVisualizationSubcategories() {
+    const visualizationButton = document.querySelector(
+        '.category[data-category="visualization"]'
+    );
+
+    if (!visualizationButton) return;
+
+    const parent = visualizationButton.parentElement;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "visualization-subcategories";
+
+    visualizationCategories.forEach(category => {
+        const button = document.createElement("button");
+
+        button.className = "category visualization-subcategory";
+        button.dataset.category = category.key;
+        button.textContent = category.label;
+
+        wrapper.appendChild(button);
+    });
+
+    visualizationButton.insertAdjacentElement(
+        "afterend",
+        wrapper
+    );
+
+    visualizationButton.dataset.category = "visualization-parent";
+    visualizationButton.textContent = "Visualization";
+
+    visualizationButton.addEventListener("click", () => {
+        wrapper.classList.toggle("expanded");
+    });
+
+    const style = document.createElement("style");
+
+    style.textContent = `
+        .visualization-subcategories {
+            display: none;
+            padding-left: 14px;
+            margin: 4px 0 8px;
+        }
+
+        .visualization-subcategories.expanded {
+            display: block;
+        }
+
+        .visualization-subcategory {
+            display: block;
+            width: 100%;
+            text-align: left;
+            font-size: 0.9em;
+            margin: 3px 0;
+        }
+
+        .visualization-subcategory.active {
+            font-weight: 600;
+        }
+
+        .script-card.selected {
+            outline: 2px solid var(--primary-color, #3b7d50);
+        }
+
+        .custom-field-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 12px;
+        }
+
+        .custom-field-wrapper input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 9px;
+        }
+
+        .customization-empty {
+            opacity: 0.7;
+            font-size: 0.9em;
+        }
+    `;
+
+    document.head.appendChild(style);
+}
+
+function setCategory(category) {
+    activeCategory = category;
+    showingFavorites = false;
+
+    document.querySelectorAll(".category").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.category === category
+        );
+    });
+
+    if (favoritesBtn) favoritesBtn.classList.remove("active");
+
+    const isPackageLibrary = category === "package-library";
+    if (packageLibraryView) packageLibraryView.hidden = !isPackageLibrary;
+    if (searchInput && searchInput.parentElement) {
+        searchInput.parentElement.hidden = isPackageLibrary;
+    }
+    if (scriptList) scriptList.hidden = isPackageLibrary;
+    if (editor) editor.hidden = isPackageLibrary;
+
+    if (isPackageLibrary) {
+        renderPackageLibrary();
+    } else {
+        renderScripts();
+    }
+}
+
+const agroCodePackages = [
+    {name:"ggplot2", category:"Data Visualization", source:"CRAN", purpose:"Create polished, customizable statistical graphics using a layered grammar of graphics.", when:"Use it for histograms, boxplots, scatterplots, bar charts, line graphs, and publication-ready figures.", install:'install.packages("ggplot2")', example:'library(ggplot2)\nggplot(data, aes(x = group, y = value)) +\n  geom_boxplot() +\n  theme_minimal()', url:"https://ggplot2.tidyverse.org/"},
+    {name:"dplyr", category:"Data Manipulation", source:"CRAN", purpose:"A consistent set of tools for selecting, filtering, arranging, and summarizing data frames.", when:"Use it when cleaning datasets, creating grouped summaries, or preparing variables for analysis.", install:'install.packages("dplyr")', example:'library(dplyr)\ndata |>\n  filter(!is.na(value)) |>\n  group_by(group) |>\n  summarise(mean_value = mean(value))', url:"https://dplyr.tidyverse.org/"},
+    {name:"tidyr", category:"Data Manipulation", source:"CRAN", purpose:"Helps organize data by reshaping, separating, and combining columns.", when:"Use it to convert wide data to long format or handle missing and nested values.", install:'install.packages("tidyr")', example:'library(tidyr)\ndata_long <- pivot_longer(data, cols = -sample, names_to = "variable", values_to = "value")', url:"https://tidyr.tidyverse.org/"},
+    {name:"readxl", category:"Data Import", source:"CRAN", purpose:"Reads Excel workbooks directly into R without requiring Excel to be installed.", when:"Use it to import .xls and .xlsx research datasets.", install:'install.packages("readxl")', example:'library(readxl)\ndata <- read_excel("data.xlsx", sheet = 1)', url:"https://readxl.tidyverse.org/"},
+    {name:"readr", category:"Data Import", source:"CRAN", purpose:"Imports rectangular text data such as CSV and tab-delimited files.", when:"Use it for fast and consistent import of CSV or TSV datasets.", install:'install.packages("readr")', example:'library(readr)\ndata <- read_csv("data.csv")', url:"https://readr.tidyverse.org/"},
+    {name:"janitor", category:"Data Cleaning", source:"CRAN", purpose:"Provides convenient functions for cleaning column names and examining tabular data.", when:"Use it at the beginning of a data-cleaning workflow, especially for inconsistent column names and frequency tables.", install:'install.packages("janitor")', example:'library(janitor)\ndata <- data |> clean_names()\ntabyl(data, group)', url:"https://sfirke.github.io/janitor/"},
+    {name:"skimr", category:"Exploratory Data Analysis", source:"CRAN", purpose:"Creates compact, informative summaries of variables in a dataset.", when:"Use it to quickly inspect distributions, missing values, and data types before analysis.", install:'install.packages("skimr")', example:'library(skimr)\nskim(data)', url:"https://docs.ropensci.org/skimr/"},
+    {name:"psych", category:"Descriptive Statistics", source:"CRAN", purpose:"Provides tools for descriptive statistics, correlation, reliability, and psychometric analysis.", when:"Use it for descriptive summaries, correlation matrices, and scale reliability analysis.", install:'install.packages("psych")', example:'library(psych)\ndescribe(data)', url:"https://cran.r-project.org/package=psych"},
+    {name:"car", category:"Statistical Analysis", source:"CRAN", purpose:"Contains applied regression utilities, including tests and diagnostic tools.", when:"Use it for variance inflation factors, regression diagnostics, and analysis of covariance.", install:'install.packages("car")', example:'library(car)\n vif(model)', url:"https://cran.r-project.org/package=car"},
+    {name:"lmtest", category:"Statistical Analysis", source:"CRAN", purpose:"Provides diagnostic tests and tools for linear regression models.", when:"Use it for tests such as Breusch-Pagan and Durbin-Watson.", install:'install.packages("lmtest")', example:'library(lmtest)\nbptest(model)\ndwtest(model)', url:"https://cran.r-project.org/package=lmtest"},
+    {name:" agricolae".trim(), category:"Agricultural Research", source:"CRAN", purpose:"Supports experimental designs and agricultural data analysis, including mean-comparison procedures.", when:"Use it for agricultural experiments, treatment comparisons, and design-related analyses.", install:'install.packages("agricolae")', example:'library(agricolae)\nmodel <- aov(response ~ treatment, data = data)\nHSD.test(model, "treatment")', url:"https://cran.r-project.org/package=agricolae"},
+    {name:"lme4", category:"Agricultural Research", source:"CRAN", purpose:"Fits linear and generalized linear mixed-effects models.", when:"Use it when observations have grouped, repeated, block, site, or other random-effect structures.", install:'install.packages("lme4")', example:'library(lme4)\nmodel <- lmer(response ~ treatment + (1 | block), data = data)', url:"https://cran.r-project.org/package=lme4"},
+    {name:"vegan", category:"Ecology & Biodiversity", source:"CRAN", purpose:"Provides tools for community ecology, diversity indices, and multivariate ecological analysis.", when:"Use it for species/community data, diversity analysis, ordination, and ecological distance methods.", install:'install.packages("vegan")', example:'library(vegan)\ndiversity(comm_matrix)\nord <- metaMDS(comm_matrix)', url:"https://cran.r-project.org/package=vegan"},
+    {name:"sf", category:"Mapping & GIS", source:"CRAN", purpose:"Provides simple features support for working with geographic vector data.", when:"Use it to read shapefiles, join spatial data, and create municipality or province maps.", install:'install.packages("sf")', example:'library(sf)\nmap_data <- st_read("municipalities.shp")', url:"https://r-spatial.github.io/sf/"},
+    {name:"terra", category:"Mapping & GIS", source:"CRAN", purpose:"Works with raster and vector spatial data, including large geographic datasets.", when:"Use it for raster maps, satellite imagery, and spatial environmental data.", install:'install.packages("terra")', example:'library(terra)\nr <- rast("raster.tif")\nplot(r)', url:"https://rspatial.github.io/terra/"},
+    {name:"pheatmap", category:"Molecular Biology & Omics", source:"CRAN", purpose:"Creates heatmaps with clustering and row or column annotations.", when:"Use it to visualize gene expression, protein abundance, or other matrix-style measurements.", install:'install.packages("pheatmap")', example:'library(pheatmap)\npheatmap(expression_matrix, scale = "row")', url:"https://cran.r-project.org/package=pheatmap"},
+    {name:"DESeq2", category:"Molecular Biology & Omics", source:"Bioconductor", purpose:"Performs differential analysis of count data, commonly from RNA-sequencing experiments.", when:"Use it for count-based gene expression comparisons with biological replicates and an appropriate experimental design.", install:'if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")\nBiocManager::install("DESeq2")', example:'library(DESeq2)\ndds <- DESeqDataSetFromMatrix(countData, colData, design = ~ condition)\ndds <- DESeq(dds)\nresults(dds)', url:"https://bioconductor.org/packages/DESeq2/"},
+    {name:"edgeR", category:"Molecular Biology & Omics", source:"Bioconductor", purpose:"Analyzes differential expression of replicated count data using empirical Bayes methods.", when:"Use it for RNA-seq or other count-based expression studies.", install:'if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")\nBiocManager::install("edgeR")', example:'library(edgeR)\ny <- DGEList(counts = count_matrix, group = group)\ny <- calcNormFactors(y)', url:"https://bioconductor.org/packages/edgeR/"},
+    {name:"randomForest", category:"Machine Learning", source:"CRAN", purpose:"Builds classification and regression models using ensembles of decision trees.", when:"Use it for prediction, variable-importance exploration, and nonlinear relationships.", install:'install.packages("randomForest")', example:'library(randomForest)\nfit <- randomForest(target ~ ., data = training_data)', url:"https://cran.r-project.org/package=randomForest"},
+    {name:"caret", category:"Machine Learning", source:"CRAN", purpose:"Provides a unified framework for training and evaluating predictive models.", when:"Use it for resampling, model comparison, preprocessing, and tuning workflows.", install:'install.packages("caret")', example:'library(caret)\nfit <- train(target ~ ., data = data, method = "rf")', url:"https://topepo.github.io/caret/"}
+];
+
+function renderPackageLibrary() {
+    if (!packageLibraryView) return;
+    const groups = ["All Packages", ...new Set(agroCodePackages.map(pkg => pkg.category))];
+    const currentFilter = packageLibraryView.dataset.filter || "All Packages";
+    packageLibraryView.innerHTML = `
+      <div class="package-library-heading">
+        <span class="eyebrow">R RESOURCES</span>
+        <h2>R Package Library</h2>
+        <p>Discover packages for data preparation, statistical analysis, agricultural research, mapping, and molecular biology.</p>
+      </div>
+      <div class="package-library-tools">
+        <input type="search" id="packageSearch" placeholder="Search package name or purpose..." aria-label="Search R packages">
+        <select id="packageCategoryFilter" aria-label="Filter packages by category">${groups.map(group => `<option value="${escapeHTML(group)}" ${group === currentFilter ? "selected" : ""}>${escapeHTML(group)}</option>`).join("")}</select>
+      </div>
+      <div class="package-library-count" id="packageCount"></div>
+      <div class="package-grid" id="packageGrid"></div>
+      <p class="package-library-note"><strong>Note:</strong> AgroCode provides installation commands; run them in your own R or RStudio console. Some packages require Bioconductor or system dependencies. Check the official documentation for version and platform requirements.</p>`;
+
+    const search = packageLibraryView.querySelector("#packageSearch");
+    const filter = packageLibraryView.querySelector("#packageCategoryFilter");
+    const grid = packageLibraryView.querySelector("#packageGrid");
+    const count = packageLibraryView.querySelector("#packageCount");
+
+    function drawPackages() {
+        const term = search.value.toLowerCase().trim();
+        const selected = filter.value;
+        packageLibraryView.dataset.filter = selected;
+        const matches = agroCodePackages.filter(pkg =>
+            (selected === "All Packages" || pkg.category === selected) &&
+            [pkg.name, pkg.category, pkg.purpose, pkg.when].join(" ").toLowerCase().includes(term)
+        );
+        count.textContent = `${matches.length} package${matches.length === 1 ? "" : "s"} found`;
+        grid.innerHTML = matches.length ? matches.map(pkg => `
+          <article class="package-card">
+            <div class="package-card-top"><div><h3>${escapeHTML(pkg.name)}</h3><span class="package-source">${escapeHTML(pkg.source)}</span></div><span class="package-category">${escapeHTML(pkg.category)}</span></div>
+            <p class="package-purpose">${escapeHTML(pkg.purpose)}</p>
+            <p class="package-when"><strong>When to use:</strong> ${escapeHTML(pkg.when)}</p>
+            <details class="package-example"><summary>View basic R example</summary><pre><code>${escapeHTML(pkg.example)}</code></pre></details>
+            <div class="package-install-label">Installation command</div>
+            <pre class="package-install-code"><code>${escapeHTML(pkg.install)}</code></pre>
+            <div class="package-card-actions"><button type="button" class="package-copy-btn" data-package-copy="${escapeHTML(pkg.name)}">Copy install command</button><a href="${escapeHTML(pkg.url)}" target="_blank" rel="noopener noreferrer">Official documentation ↗</a></div>
+          </article>`).join("") : '<p class="empty-results">No packages match your search.</p>';
+    }
+    search.addEventListener("input", drawPackages);
+    filter.addEventListener("change", drawPackages);
+    grid.addEventListener("click", event => {
+        const button = event.target.closest("[data-package-copy]");
+        if (!button) return;
+        const pkg = agroCodePackages.find(item => item.name === button.dataset.packageCopy);
+        if (!pkg) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(pkg.install).then(() => {
+                button.textContent = "Copied!";
+                setTimeout(() => button.textContent = "Copy install command", 1500);
+            }).catch(() => showPackageCopyFallback(pkg.install, button));
+        } else {
+            showPackageCopyFallback(pkg.install, button);
+        }
+    });
+    drawPackages();
+}
+
+function showPackageCopyFallback(text, button) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); button.textContent = "Copied!"; }
+    catch (error) { button.textContent = "Select command manually"; }
+    area.remove();
+}
+
+
+function setupCategoryListeners() {
+    document.addEventListener("click", event => {
+        const button = event.target.closest(
+            ".category[data-category]"
+        );
+
+        if (!button) return;
+
+        const category = button.dataset.category;
+
+        if (
+            category === "visualization-parent" ||
+            category === "all"
+        ) {
+            if (category === "all") {
+                setCategory("all");
+            }
+
+            return;
+        }
+
+        setCategory(category);
+    });
+}
+
+/* =========================================================
+   17. DISPLAY SCRIPT LIST
+   ========================================================= */
+
+/* =========================================================
+   SYNTHETIC DATA OPTIONS FOR FIGURE-GENERATING SCRIPTS
+   Synthetic examples are demonstrations, never research results.
+   ========================================================= */
+function hasSyntheticFigureOption(script) {
+    // Data Import is excluded because its purpose is to read an existing file.
+    // Every other analysis/visualization script can offer a tailored demo dataset.
+    return Boolean(script && script.category && script.category !== "import");
+}
+
+
+function buildSyntheticAnalysisCode(script) {
+    const title = String(script.title || "");
+    const t = title.toLowerCase();
+    const category = String(script.category || "");
+    const titleLiteral = JSON.stringify(title + " — Synthetic Demonstration");
+    const header = `# SYNTHETIC DEMONSTRATION DATA ONLY
+# Simulated observations for learning and testing.
+# These are NOT real research measurements or findings.
+set.seed(314)
+
+`;
+
+    if (category === "cleaning") return header + `# Create a dataset with common data-quality issues
+demo_data <- data.frame(
+  Sample_ID = c(paste0("S", 1:10), "S10"),
+  Treatment = c("Control", "Control", "Treated", "Treated", "Control",
+                "Treated", "Control", "Treated", "Control", "Treated", "Treated"),
+  Measurement = c(12.4, NA, 15.1, 14.8, 11.9, 16.2, NA, 15.7, 12.8, 14.9, 14.9),
+  stringsAsFactors = FALSE
+)
+
+# Inspect missing values and duplicates
+colSums(is.na(demo_data))
+sum(duplicated(demo_data))
+
+# Example cleaning steps
+clean_data <- demo_data |>
+  unique() |>
+  na.omit()
+
+str(clean_data)
+head(clean_data)
+`;
+
+    if (category === "descriptive") {
+        const demoBase = `# Synthetic agricultural observations for demonstration
+ demo_data <- data.frame(
+   Treatment = rep(c("Control", "Treatment A", "Treatment B"), each = 30),
+   Outcome = rep(c("Negative", "Positive"), 45),
+   Measurement = c(rnorm(30, 10, 2), rnorm(30, 13, 2.2), rnorm(30, 15, 2.5))
+ )
+
+`;
+        if (/median and mode/.test(t)) return header + demoBase + `x <- demo_data$Measurement
+cat("Median:", median(x), "\n")
+mode_values <- names(which(table(round(x, 1)) == max(table(round(x, 1)))))
+cat("Mode value(s) of rounded measurements:", paste(mode_values, collapse = ", "), "\n")
+`;
+        if (/variance and standard deviation/.test(t)) return header + demoBase + `x <- demo_data$Measurement
+cat("Variance:", var(x), "\n")
+cat("Standard deviation:", sd(x), "\n")
+`;
+        if (/quartiles and interquartile/.test(t)) return header + demoBase + `x <- demo_data$Measurement
+print(quantile(x, probs = c(.25, .50, .75)))
+cat("IQR:", IQR(x), "\n")
+`;
+        if (/minimum and maximum/.test(t)) return header + demoBase + `x <- demo_data$Measurement
+cat("Minimum:", min(x), "\n")
+cat("Maximum:", max(x), "\n")
+cat("Range:", diff(range(x)), "\n")
+`;
+        if (/coefficient of variation/.test(t)) return header + demoBase + `x <- demo_data$Measurement
+cv <- sd(x) / abs(mean(x)) * 100
+cat("Coefficient of Variation:", round(cv, 2), "%\n")
+`;
+        if (/cross tabulation/.test(t)) return header + demoBase + `cross_tab <- table(demo_data$Treatment, demo_data$Outcome)
+print(cross_tab)
+cat("Row percentages:\n")
+print(round(prop.table(cross_tab, margin = 1) * 100, 2))
+`;
+        if (/grouped descriptive summary/.test(t)) return header + demoBase + `group_summary <- aggregate(Measurement ~ Treatment, data = demo_data,
+  FUN = function(x) c(Mean = mean(x), Median = median(x), SD = sd(x), Min = min(x), Max = max(x)))
+summary_table <- data.frame(Treatment = group_summary$Treatment, do.call(rbind, group_summary$Measurement))
+print(summary_table)
+`;
+        if (/five-number summary/.test(t)) return header + demoBase + `five_number <- fivenum(demo_data$Measurement)
+names(five_number) <- c("Minimum", "Q1", "Median", "Q3", "Maximum")
+print(five_number)
+`;
+        return header + `# Simulated agricultural/research observations
+demo_data <- data.frame(
+  Group = rep(c("Control", "Treatment A", "Treatment B"), each = 30),
+  Measurement = c(rnorm(30, 10, 2), rnorm(30, 13, 2.2), rnorm(30, 15, 2.5))
+)
+
+# Numerical summaries
+summary(demo_data$Measurement)
+aggregate(Measurement ~ Group, data = demo_data,
+          FUN = function(x) c(Mean = mean(x), SD = sd(x),
+                              Median = median(x), Min = min(x), Max = max(x)))
+
+# Frequency table
+table(demo_data$Group)
+
+# Optional visualization
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  ggplot2::ggplot(demo_data, ggplot2::aes(Group, Measurement, fill = Group)) +
+    ggplot2::geom_boxplot() +
+    ggplot2::labs(title = ${titleLiteral}, subtitle = "Synthetic data only") +
+    ggplot2::theme_minimal()
+}
+`;
+    }
+
+    if (category === "testing") {
+        if (/chi.?square|contingency|categorical/.test(t)) return header + `demo_data <- data.frame(
+  Treatment = rep(c("Control", "Treatment"), each = 50),
+  Outcome = c(sample(c("Positive", "Negative"), 50, replace = TRUE, prob = c(.25, .75)),
+              sample(c("Positive", "Negative"), 50, replace = TRUE, prob = c(.55, .45)))
+)
+tab <- table(demo_data$Treatment, demo_data$Outcome)
+print(tab)
+chisq.test(tab)
+`;
+        if (/correlation|pearson|spearman/.test(t)) return header + `demo_data <- data.frame(
+  Plant_Height = rnorm(60, 25, 4)
+)
+demo_data$Yield <- 2.2 * demo_data$Plant_Height + rnorm(60, 0, 5)
+cor.test(demo_data$Plant_Height, demo_data$Yield, method = "pearson")
+`;
+        if (/anova|analysis of variance/.test(t)) return header + `demo_data <- data.frame(
+  Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), each = 20)),
+  Yield = c(rnorm(20, 20, 3), rnorm(20, 24, 3), rnorm(20, 27, 3))
+)
+fit <- aov(Yield ~ Treatment, data = demo_data)
+summary(fit)
+TukeyHSD(fit)
+`;
+        if (/normal|shapiro/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(80, mean = 25, sd = 4))
+shapiro.test(demo_data$Value)
+qqnorm(demo_data$Value)
+qqline(demo_data$Value, col = "red")
+`;
+        return header + `demo_data <- data.frame(
+  Group = rep(c("Control", "Treatment"), each = 30),
+  Response = c(rnorm(30, 10, 2), rnorm(30, 12, 2.2))
+)
+# Check group distributions
+by(demo_data$Response, demo_data$Group, summary)
+# Two-group comparison
+t.test(Response ~ Group, data = demo_data)
+`;
+    }
+
+    if (category === "agriculture" || category === "viz_agriculture") return header + `demo_data <- expand.grid(
+  Treatment = c("Control", "Fertilizer A", "Fertilizer B"),
+  Replicate = 1:8
+)
+demo_data$Plant_Height_cm <- with(demo_data,
+  rnorm(nrow(demo_data),
+        mean = ifelse(Treatment == "Control", 20,
+               ifelse(Treatment == "Fertilizer A", 25, 28)),
+        sd = 2.5)
+)
+demo_data$Yield_g <- 1.8 * demo_data$Plant_Height_cm + rnorm(nrow(demo_data), 0, 4)
+
+# Example treatment analysis
+fit <- aov(Yield_g ~ Treatment, data = demo_data)
+summary(fit)
+TukeyHSD(fit)
+
+# Group summaries
+aggregate(Yield_g ~ Treatment, data = demo_data, mean)
+`;
+
+    if (category === "proteomics") {
+        if (script.id === 92 || /rbp identification with limma/.test(t)) return `# SYNTHETIC DEMONSTRATION DATA ONLY
+# Simulated protein intensities for a CL vs NoCL limma workflow.
+# Not real experimental measurements.
+set.seed(314)
+if (!requireNamespace("limma", quietly = TRUE)) {
+  install.packages("BiocManager")
+  BiocManager::install("limma")
+}
+library(limma)
+
+n_proteins <- 120
+protein_data <- data.frame(
+  Protein = paste0("Protein_", seq_len(n_proteins)),
+  NoCL_1 = 2^rnorm(n_proteins, 18, 1),
+  NoCL_2 = 2^rnorm(n_proteins, 18, 1),
+  NoCL_3 = 2^rnorm(n_proteins, 18, 1),
+  CL_1 = 2^rnorm(n_proteins, 18.4, 1),
+  CL_2 = 2^rnorm(n_proteins, 18.4, 1),
+  CL_3 = 2^rnorm(n_proteins, 18.4, 1)
+)
+# Add a subset with stronger simulated CL enrichment
+protein_data[1:15, c("CL_1", "CL_2", "CL_3")] <-
+  protein_data[1:15, c("CL_1", "CL_2", "CL_3")] * 2
+
+write.csv(protein_data, "synthetic_protein_intensities.csv", row.names = FALSE)
+
+sample_cols <- c("NoCL_1", "NoCL_2", "NoCL_3", "CL_1", "CL_2", "CL_3")
+group <- factor(c("NoCL", "NoCL", "NoCL", "CL", "CL", "CL"),
+                levels = c("NoCL", "CL"))
+intensity <- as.matrix(log2(protein_data[, sample_cols] + 1))
+rownames(intensity) <- protein_data$Protein
+design <- model.matrix(~ 0 + group)
+colnames(design) <- levels(group)
+fit <- lmFit(intensity, design)
+contrast <- makeContrasts(CL - NoCL, levels = design)
+fit2 <- eBayes(contrasts.fit(fit, contrast))
+results <- topTable(fit2, number = Inf, adjust.method = "BH")
+results$Protein <- rownames(results)
+write.csv(results, "synthetic_limma_results.csv", row.names = FALSE)
+head(results)
+`;
+        if (script.id === 93 || /fold change and presence/.test(t)) return `# SYNTHETIC DEMONSTRATION DATA ONLY
+# Simulated protein intensity data for fold-change and detection screening.
+# Not real experimental measurements.
+set.seed(314)
+n <- 100
+protein_data <- data.frame(
+  Protein = paste0("Protein_", seq_len(n)),
+  NoCL_1 = rgamma(n, 20, 1), NoCL_2 = rgamma(n, 20, 1),
+  CL_1 = rgamma(n, 22, 1), CL_2 = rgamma(n, 22, 1)
+)
+# Introduce group-specific non-detection patterns
+protein_data[1:10, c("NoCL_1", "NoCL_2")] <- 0
+protein_data[11:20, c("CL_1", "CL_2")] <- 0
+
+control_mat <- protein_data[, c("NoCL_1", "NoCL_2")]
+treatment_mat <- protein_data[, c("CL_1", "CL_2")]
+screen <- data.frame(
+  Protein = protein_data$Protein,
+  Mean_NoCL = rowMeans(control_mat, na.rm = TRUE),
+  Mean_CL = rowMeans(treatment_mat, na.rm = TRUE)
+)
+screen$log2FC <- log2((screen$Mean_CL + 1) / (screen$Mean_NoCL + 1))
+screen$Detected_NoCL <- screen$Mean_NoCL > 0
+screen$Detected_CL <- screen$Mean_CL > 0
+screen$Detection_pattern <- ifelse(
+  screen$Detected_CL & !screen$Detected_NoCL, "CL only",
+  ifelse(screen$Detected_NoCL & !screen$Detected_CL, "NoCL only",
+         "Detected in both/neither")
+)
+write.csv(screen, "synthetic_fold_change_presence_absence.csv", row.names = FALSE)
+head(screen)
+`;
+        return header + `# Synthetic protein-level measurements
+demo_data <- data.frame(
+  Protein = paste0("Protein_", 1:60),
+  Control = rgamma(60, 20, 1),
+  Treatment = rgamma(60, 23, 1)
+)
+demo_data$log2FC <- log2((demo_data$Treatment + 1) / (demo_data$Control + 1))
+head(demo_data)
+`;
+    }
+
+    // General fallback for remaining non-import scripts.
+    return header + `demo_data <- data.frame(
+  Sample_ID = paste0("Sample_", 1:60),
+  Group = rep(c("Control", "Treatment"), each = 30),
+  Measurement = c(rnorm(30, 10, 2), rnorm(30, 12, 2.2)),
+  Secondary_Measurement = rnorm(60, 5, 1)
+)
+
+# Basic inspection and an example analysis
+str(demo_data)
+summary(demo_data)
+aggregate(Measurement ~ Group, data = demo_data, mean)
+
+if (requireNamespace("ggplot2", quietly = TRUE)) {
+  ggplot2::ggplot(demo_data, ggplot2::aes(Group, Measurement, fill = Group)) +
+    ggplot2::geom_boxplot() +
+    ggplot2::labs(title = ${titleLiteral}, subtitle = "Synthetic demonstration only") +
+    ggplot2::theme_minimal()
+}
+`;
+}
+
+
+function buildSyntheticFigureCode(script) {
+    const title = String(script.title || "Visualization");
+    const t = title.toLowerCase();
+    const category = String(script.category || "");
+    const header = `# SYNTHETIC DEMONSTRATION DATA ONLY
+# All observations below are simulated for practicing the selected visualization.
+# They are NOT real research measurements or findings.
+set.seed(314)
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2")
+}
+library(ggplot2)
+
+`;
+
+    if (/volcano/.test(t)) return header + `# Simulated differential-expression results
+n <- 250
+demo_data <- data.frame(
+  Feature = paste0("Gene_", seq_len(n)),
+  log2FoldChange = rnorm(n, 0, 1.25),
+  padj = runif(n, 0.0001, 1)
+)
+demo_data$padj[1:18] <- runif(18, 0.0001, 0.01)
+demo_data$log2FoldChange[1:9] <- demo_data$log2FoldChange[1:9] + 2
+demo_data$log2FoldChange[10:18] <- demo_data$log2FoldChange[10:18] - 2
+demo_data$Significance <- ifelse(demo_data$padj < 0.05 & abs(demo_data$log2FoldChange) >= 1,
+                                 "Significant", "Not significant")
+
+ggplot(demo_data, aes(log2FoldChange, -log10(padj), color = Significance)) +
+  geom_point(alpha = 0.75) +
+  scale_color_manual(values = c("Not significant" = "grey65", "Significant" = "firebrick")) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+       subtitle = "Simulated values only", x = "Log2 fold change", y = "-Log10 adjusted p-value") +
+  theme_minimal()
+`;
+
+    if (/ma plot/.test(t)) return header + `# Simulated mean expression and fold-change results
+n <- 250
+demo_data <- data.frame(
+  Feature = paste0("Gene_", seq_len(n)),
+  baseMean = exp(rnorm(n, 4, 1.2)),
+  log2FoldChange = rnorm(n, 0, 1),
+  padj = runif(n, 0.0001, 1)
+)
+demo_data$padj[1:20] <- runif(20, 0.0001, 0.02)
+ggplot(demo_data, aes(baseMean, log2FoldChange, color = padj < 0.05)) +
+  geom_point(alpha = 0.7) + scale_x_log10() +
+  scale_color_manual(values = c("FALSE" = "grey65", "TRUE" = "firebrick")) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+       subtitle = "Simulated values only", x = "Mean expression (log scale)",
+       y = "Log2 fold change", color = "Adjusted p < 0.05") +
+  theme_minimal()
+`;
+
+    if (/go enrichment.*(bubble|bar)|bubble plot/.test(t)) return header + `# Simulated Gene Ontology enrichment summary
+set.seed(314)
+demo_data <- data.frame(
+  Term = paste0("GO term ", sprintf("%02d", 1:18)),
+  GeneCount = sample(5:45, 18, replace = TRUE),
+  p.adjust = sort(runif(18, 0.0005, 0.08)),
+  Category = rep(c("Biological Process", "Molecular Function", "Cellular Component"), 6)
+)
+demo_data$Term <- factor(demo_data$Term, levels = rev(demo_data$Term))
+if (grepl("bar", tolower(${JSON.stringify(title)}))) {
+  ggplot(demo_data, aes(x = GeneCount, y = Term, fill = Category)) +
+    geom_col() + labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+      subtitle = "Simulated enrichment results only", x = "Gene count", y = "GO term") +
+    theme_minimal()
+} else {
+  ggplot(demo_data, aes(x = GeneCount, y = Term, size = GeneCount, color = -log10(p.adjust))) +
+    geom_point(alpha = 0.85) +
+    labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+      subtitle = "Simulated enrichment results only", x = "Gene count", y = "GO term",
+      color = "-Log10 adjusted p-value") + theme_minimal()
+}
+`;
+
+    if (/histogram/.test(t) && /density/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(180, mean = 25, sd = 5))
+ggplot(demo_data, aes(Value)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 18, fill = "darkseagreen", color = "white") +
+  geom_density(color = "firebrick", linewidth = 1) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
+  theme_minimal()
+`;
+    if (/histogram/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(120, mean = 25, sd = 5))
+ggplot(demo_data, aes(Value)) +
+  geom_histogram(bins = 15, fill = "darkseagreen", color = "white") +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Value", y = "Frequency") +
+  theme_minimal()
+`;
+    if (/qq|q-q|quantile/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(100, mean = 25, sd = 4))
+ggplot(demo_data, aes(sample = Value)) +
+  stat_qq() + stat_qq_line(color = "firebrick") +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
+  theme_minimal()
+`;
+    if (/box.?plot/.test(t)) return header + `demo_data <- data.frame(
+  Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), each = 30)),
+  Measurement = c(rnorm(30, 20, 3), rnorm(30, 24, 3), rnorm(30, 27, 3))
+)
+ggplot(demo_data, aes(Treatment, Measurement, fill = Treatment)) +
+  geom_boxplot() + labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
+  theme_minimal() + theme(legend.position = "none")
+`;
+    if (/bar graph|bar chart|frequency/.test(t)) return header + `demo_data <- data.frame(Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), c(18, 27, 35))))
+ggplot(demo_data, aes(Treatment, fill = Treatment)) +
+  geom_bar() + labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated category counts only", x = "Treatment", y = "Count") +
+  theme_minimal() + theme(legend.position = "none")
+`;
+    if (/scatter|correlation/.test(t)) return header + `demo_data <- data.frame(Plant_Height = rnorm(70, 25, 4))
+demo_data$Yield <- 1.8 * demo_data$Plant_Height + rnorm(70, 0, 5)
+ggplot(demo_data, aes(Plant_Height, Yield)) +
+  geom_point(color = "#347a43", alpha = 0.8) + geom_smooth(method = "lm", se = TRUE) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Plant height", y = "Yield") +
+  theme_minimal()
+`;
+    if (/line|growth trend|time series/.test(t)) return header + `demo_data <- expand.grid(Week = 1:8, Treatment = c("Control", "Treatment A", "Treatment B"))
+demo_data$Height <- with(demo_data, 10 + Week * ifelse(Treatment == "Control", 1.1, ifelse(Treatment == "Treatment A", 1.6, 2)) + rnorm(nrow(demo_data), 0, 1))
+ggplot(demo_data, aes(Week, Height, color = Treatment, group = Treatment)) +
+  stat_summary(fun = mean, geom = "line", linewidth = 1) +
+  stat_summary(fun = mean, geom = "point", size = 2) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Week", y = "Measurement") +
+  theme_minimal()
+`;
+    if (/heatmap/.test(t)) return header + `demo_data <- expand.grid(Sample = paste0("Sample_", 1:12), Feature = paste0("Feature_", 1:15))
+demo_data$Abundance <- rnorm(nrow(demo_data), 10, 2)
+ggplot(demo_data, aes(Sample, Feature, fill = Abundance)) +
+  geom_tile() + scale_fill_viridis_c() +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Sample", y = "Feature") +
+  theme_minimal() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+`;
+    if (/pca|principal component/.test(t)) return header + `demo_data <- data.frame(Group = factor(rep(c("Control", "Treatment"), each = 25)),
+  PC1 = c(rnorm(25, -1, 1), rnorm(25, 1, 1)), PC2 = rnorm(50))
+ggplot(demo_data, aes(PC1, PC2, color = Group)) + geom_point(size = 2.5) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Illustrative simulated scores; not a real PCA", x = "PC1", y = "PC2") +
+  theme_minimal()
+`;
+
+    // Safe general-purpose fallback for any other visualization script.
+    return header + `demo_data <- data.frame(
+  Sample_ID = paste0("Sample_", 1:60),
+  Treatment = factor(rep(c("Control", "Treatment"), each = 30)),
+  Measurement = c(rnorm(30, 10, 2), rnorm(30, 12, 2.2)),
+  Secondary_Measurement = rnorm(60, 5, 1)
+)
+
+# A simple, reproducible demonstration figure
+ggplot(demo_data, aes(Treatment, Measurement, fill = Treatment)) +
+  geom_boxplot() +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+       subtitle = "Simulated values only", x = "Treatment", y = "Measurement") +
+  theme_minimal() + theme(legend.position = "none")
+`;
+}
+
+
+function openSyntheticFigure(script) {
+    selectScript(script);
+    currentCode = String(script.category || "").startsWith("viz_") || (script.category === "proteomics" && /(volcano|venn|localization|domain|go enrichment|western blot|densitometr|plot|heatmap)/i.test(script.title))
+        ? buildSyntheticFigureCode(script)
+        : buildSyntheticAnalysisCode(script);
+    if (codePreview) {
+        codePreview.textContent = currentCode;
+        if (window.Prism) Prism.highlightElement(codePreview);
+    }
+    if (copyBtn) copyBtn.disabled = false;
+    if (downloadBtn) downloadBtn.disabled = false;
+    showStatus("Synthetic demonstration code is ready. Simulated data are not research findings.");
+    if (editor) editor.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderScripts() {
+    if (!scriptList) return;
+
+    const searchTerm = searchInput
+        ? searchInput.value.toLowerCase().trim()
+        : "";
+
+const filteredScripts = scripts.filter(script => {
+    // Searching ignores the selected category.
+    const matchesCategory =
+        searchTerm !== "" ||
+        activeCategory === "all" ||
+        script.category === activeCategory;
+
+    // Collect searchable information.
+    const searchableText = [
+        script.title,
+        script.description,
+        categoryLabels[script.category] || ""
+    ].join(" ").toLowerCase();
+
+    // Convert text into individual words.
+    const searchableWords = searchableText
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/);
+
+    // Every typed word must match the beginning of a word.
+    const searchWords = searchTerm.split(/\s+/).filter(Boolean);
+
+    const matchesSearch =
+        searchWords.length === 0 ||
+        searchWords.every(queryWord =>
+            searchableWords.some(word =>
+                word.startsWith(queryWord)
+            )
+        );
+
+    const matchesFavorite =
+        !showingFavorites || isFavorite(script.id);
+
+    return matchesCategory && matchesSearch && matchesFavorite;
+});
+
+
+    scriptList.innerHTML = "";
+
+    if (filteredScripts.length === 0) {
+        scriptList.innerHTML =
+            '<p class="empty-results">No scripts found in this category.</p>';
+        return;
+    }
+
+    filteredScripts.forEach(script => {
+        const card = document.createElement("div");
+
+        card.className = "script-card";
+        card.dataset.id = script.id;
+        card.setAttribute("role", "button");
+        card.setAttribute("tabindex", "0");
+
+        if (activeScript && activeScript.id === script.id) {
+            card.classList.add("selected");
+        }
+
+        card.innerHTML = `
+            <h3>${escapeHTML(script.title)}</h3>
+            <p>${escapeHTML(script.description)}</p>
+            <span class="script-category">
+                ${escapeHTML(categoryLabels[script.category] || script.category)}
+            </span>
+            ${hasSyntheticFigureOption(script) ? `
+                <div class="script-card-actions">
+                    <button type="button" class="card-action-btn uploaded-action" data-action="uploaded" data-id="${script.id}">Use My Dataset</button>
+                    <button type="button" class="card-action-btn synthetic-action" data-action="synthetic" data-id="${script.id}">Try Synthetic Data</button>
+                </div>
+            ` : ""}
+        `;
+
+        scriptList.appendChild(card);
+    });
+}
+
+
+/* ==========================================
+   LIVE REPOSITORY SEARCH
+   ========================================== */
+
+if (searchInput) {
+    searchInput.addEventListener("input", () => {
+        const hasSearch = searchInput.value.trim().length > 0;
+
+        // A search covers all repository categories.
+        if (hasSearch) {
+            showingFavorites = false;
+
+            if (favoritesBtn) {
+                favoritesBtn.classList.remove("active");
+            }
+
+            document.querySelectorAll(".category").forEach(button => {
+                button.classList.remove("active");
+            });
+        } else {
+            // Restore the selected category when search is cleared.
+            document.querySelectorAll(".category").forEach(button => {
+                button.classList.toggle(
+                    "active",
+                    button.dataset.category === activeCategory
+                );
+            });
+        }
+
+        renderScripts();
+    });
+}
+
+
+// SCRIPT CARD KEYBOARD ACCESSIBILITY
+scriptList.addEventListener("keydown", event => {
+    if (event.target.closest(".card-action-btn")) return;
+    const card = event.target.closest(".script-card");
+    if (!card || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    const selectedScript = scripts.find(script => String(script.id) === card.dataset.id);
+    if (selectedScript) {
+        selectScript(selectedScript);
+        if (editor) editor.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+});
+
+// SCRIPT CARD CLICK EVENT
+scriptList.addEventListener("click", event => {
+    const card = event.target.closest(".script-card");
+    if (!card) return;
+
+    const selectedScript = scripts.find(script => String(script.id) === card.dataset.id);
+    if (!selectedScript) return;
+
+    const actionButton = event.target.closest(".card-action-btn");
+    if (actionButton) {
+        event.stopPropagation();
+        if (actionButton.dataset.action === "synthetic") {
+            openSyntheticFigure(selectedScript);
+        } else {
+            selectScript(selectedScript);
+            if (editor) editor.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return;
+    }
+
+    selectScript(selectedScript);
+    if (editor) editor.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+/* =========================================================
+   18. COPY CODE
+   ========================================================= */
+
+if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+        if (!currentCode.trim()) {
+            showStatus("No code available to copy.");
+            return;
+        }
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(currentCode);
+            } else {
+                const textArea = document.createElement("textarea");
+
+                textArea.value = currentCode;
+                textArea.style.position = "fixed";
+                textArea.style.left = "-9999px";
+
+                document.body.appendChild(textArea);
+                textArea.select();
+
+                const success = document.execCommand("copy");
+                textArea.remove();
+
+                if (!success) {
+                    throw new Error("Copy failed");
+                }
+            }
+
+            showStatus("R code copied successfully!");
+        } catch (error) {
+            showStatus("Copy failed. Please select the code manually.");
+        }
+    });
+}
+
+/* =========================================================
+   19. DOWNLOAD R SCRIPT
+   ========================================================= */
+
+if (downloadBtn) {
+    downloadBtn.addEventListener("click", () => {
+        if (!currentCode || !activeScript) {
+            showStatus("Select a script first.");
+            return;
+        }
+
+        const blob = new Blob(
+            [currentCode],
+            { type: "text/plain;charset=utf-8" }
+        );
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        const filename = activeScript.title
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_|_$/g, "");
+
+        link.href = url;
+        link.download = filename + ".R";
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        URL.revokeObjectURL(url);
+
+        showStatus("R script downloaded.");
+    });
+}
+
+/* =========================================================
+   20. DATASET UPLOAD
+   ========================================================= */
+
+function handleDatasetUpload(file) {
+    if (!file) return;
+
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    if (!["csv", "xlsx", "xls"].includes(extension)) {
+        if (fileStatus) {
+            fileStatus.textContent =
+                "Unsupported file. Upload CSV or Excel.";
+        }
+
+        return;
+    }
+
+    setActiveDataset(file.name);
+
+    if (fileStatus) {
+        fileStatus.textContent = "Reading dataset...";
+    }
+
+    if (extension === "csv") {
+        if (!window.Papa) {
+            if (fileStatus) {
+                fileStatus.textContent =
+                    "Papa Parse library is missing.";
+            }
+
+            return;
+        }
+
+        Papa.parse(file, {
+            header: true,
+            skipEmptyLines: true,
+
+            complete: function (results) {
+                uploadedDataset = results.data;
+
+                displayUploadedDataset(
+                    file.name,
+                    results.meta.fields || [],
+                    results.data.length
+                );
+            },
+
+            error: function () {
+                if (fileStatus) {
+                    fileStatus.textContent =
+                        "Unable to read CSV file.";
+                }
+            }
+        });
+    } else {
+        if (!window.XLSX) {
+            if (fileStatus) {
+                fileStatus.textContent =
+                    "SheetJS library is missing.";
+            }
+
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function (event) {
+            try {
+                const workbook = XLSX.read(
+                    event.target.result,
+                    { type: "array" }
+                );
+
+                const firstSheet =
+                    workbook.Sheets[workbook.SheetNames[0]];
+
+                const rows = XLSX.utils.sheet_to_json(firstSheet);
+
+                uploadedDataset = rows;
+
+                const columns = rows.length
+                    ? Object.keys(rows[0])
+                    : [];
+
+                displayUploadedDataset(
+                    file.name,
+                    columns,
+                    rows.length
+                );
+            } catch (error) {
+                if (fileStatus) {
+                    fileStatus.textContent =
+                        "Unable to read Excel file.";
+                }
+            }
+        };
+
+        reader.readAsArrayBuffer(file);
+    }
+}
+// Detect and read the selected dataset
+if (datasetFile) {
+    datasetFile.addEventListener("change", function () {
+        const file = this.files[0];
+
+        if (file) {
+            handleDatasetUpload(file);
+        }
+    });
+}
+
+function displayUploadedDataset(filename, columns, rowCount) {
+    if (fileStatus) {
+        fileStatus.textContent =
+            "Dataset uploaded successfully: " + filename;
+    }
+
+    if (datasetInfo) {
+        datasetInfo.innerHTML =
+            "<strong>Dataset:</strong> " + escapeHTML(filename) +
+            "<br><strong>Rows:</strong> " + rowCount +
+            "<br><strong>Columns:</strong> " + columns.length +
+            "<br><strong>Variables:</strong> " +
+            escapeHTML(columns.join(", "));
+
+        datasetInfo.classList.add("visible");
+    }
+
+    setActiveDataset(filename);
+    // Highlight the Choose Dataset button
+const uploadButton = document.querySelector(
+    'label[for="datasetFile"]'
+);
+
+if (uploadButton) {
+    uploadButton.textContent = "✓ " + filename;
+    uploadButton.title = filename;
+    uploadButton.classList.add("file-selected");
+}
+    uploadedDatasetColumns = columns || [];
+    
+
+    if (activeScript) {
+        renderCustomization(activeScript);
+        updateCode();
+    }
+
+    showStatus("Dataset loaded. Select your variables.");
+}
+
+
+
+
+// ==========================================
+// RESET UPLOADED DATASET
+// ==========================================
+
+function resetDatasetUpload() {
+
+    // Clear the uploaded dataset and detected columns
+    uploadedDataset = null;
+    uploadedDatasetColumns = [];
+
+    // Reset active dataset information
+    activeDatasetFilename = "your_dataset.csv";
+    activeObjectName = "data";
+
+    // Remove saved dataset information
+    localStorage.removeItem(DATASET_STORAGE);
+    localStorage.removeItem(OBJECT_STORAGE);
+
+    // Clear the file input
+    if (datasetFile) {
+        datasetFile.value = "";
+    }
+
+    // Restore the Choose Dataset label
+    const uploadButton = document.querySelector(
+        'label[for="datasetFile"]'
+    );
+
+    if (uploadButton) {
+        uploadButton.textContent = "Choose Dataset";
+        uploadButton.title = "";
+        uploadButton.classList.remove("file-selected");
+    }
+
+    // Reset upload status
+    if (fileStatus) {
+        fileStatus.textContent = "No dataset uploaded.";
+    }
+
+    // Clear dataset information display
+    if (datasetInfo) {
+        datasetInfo.innerHTML = "";
+        datasetInfo.classList.remove("visible");
+    }
+
+    // Rebuild the active script without old dataset variables
+    if (activeScript) {
+        renderCustomization(activeScript);
+        updateCode();
+    }
+
+    showStatus("Dataset reset successfully. You can upload a new file.");
+}
+
+// Connect the Reset Dataset button
+if (resetDatasetBtn) {
+    resetDatasetBtn.addEventListener(
+        "click",
+        resetDatasetUpload
+    );
+}
+/* =========================================================
+   21. EXAMPLE DATASETS
+   ========================================================= */
+
+function generateFieldExperimentData() {
+    const headers = [
+        "Date", "Block", "Variety", "Treatment", "Season",
+        "Temperature", "Humidity", "Rainfall", "Soil_pH",
+        "Nitrogen", "Phosphorus", "Potassium",
+        "Pest_Count", "Disease_Incidence", "Plant_Height",
+        "Biomass", "Germination_Rate", "Yield"
+    ];
+
+    const rows = [];
+    const varieties = ["NSIC Rc222", "NSIC Rc298", "PSB Rc18", "PSB Rc82"];
+    const treatments = ["Control", "Organic", "Inorganic"];
+    const seasons = ["Wet", "Dry"];
+
+    for (let block = 1; block <= 4; block++) {
+        for (let v = 0; v < varieties.length; v++) {
+            for (let t = 0; t < treatments.length; t++) {
+                for (let rep = 1; rep <= 5; rep++) {
+                    const i = rows.length;
+                    const temperature = 25 + (i % 9) * 0.7 + Math.sin(i) * 1.5;
+                    const humidity = 65 + (i % 7) * 3 + Math.cos(i) * 4;
+                    const rainfall = 40 + (i % 13) * 8 + (block * 3);
+                    const soilPH = 5.5 + (i % 8) * 0.15;
+                    const nitrogen = 30 + (i % 10) * 4 + (t * 5);
+                    const phosphorus = 12 + (i % 6) * 2.5 + (t * 2);
+                    const potassium = 18 + (i % 9) * 3;
+                    const pestCount = (i * 7 + block * 3) % 24;
+                    const disease = Math.min(95, 8 + (i % 11) * 5 + pestCount);
+                    const treatmentEffect = [0, 0.7, 1.2][t];
+                    const varietyEffect = [0.2, 0.6, 0.9, 0.4][v];
+
+                    const height =
+                        65 + varietyEffect * 8 + treatmentEffect * 7 +
+                        (i % 12) * 1.4 + (humidity - 75) * 0.08;
+
+                    const biomass =
+                        18 + varietyEffect * 3 + treatmentEffect * 4 +
+                        (i % 10) * 0.9;
+
+                    const germination =
+                        Math.min(100, 72 + treatmentEffect * 7 +
+                        varietyEffect * 5 + (i % 9) * 2);
+
+                    const yieldValue =
+                        2.5 + varietyEffect * 0.6 + treatmentEffect * 0.8 +
+                        (rainfall / 200) + (soilPH - 6) * 0.15 -
+                        (disease / 180) + (i % 7) * 0.08;
+
+                    const date = new Date(2026, 0, 1 + i);
+
+                    rows.push([
+                        date.toISOString().slice(0, 10),
+                        "Block " + block,
+                        varieties[v],
+                        treatments[t],
+                        seasons[i % 2],
+                        Number(temperature.toFixed(1)),
+                        Number(Math.min(98, humidity).toFixed(1)),
+                        Number(rainfall.toFixed(1)),
+                        Number(soilPH.toFixed(2)),
+                        Number(nitrogen.toFixed(1)),
+                        Number(phosphorus.toFixed(1)),
+                        Number(potassium.toFixed(1)),
+                        pestCount,
+                        Number(disease.toFixed(1)),
+                        Number(height.toFixed(1)),
+                        Number(biomass.toFixed(2)),
+                        Number(germination.toFixed(1)),
+                        Number(Math.max(1, yieldValue).toFixed(2))
+                    ]);
+                }
+            }
+        }
+    }
+
+    return { headers, rows };
+}
+
+function generateWeatherData() {
+    const headers = [
+        "Date", "Month", "Temperature", "Humidity",
+        "Rainfall", "Wind_Speed", "Solar_Radiation"
+    ];
+
+    const rows = [];
+
+    for (let i = 0; i < 365; i++) {
+        const date = new Date(2025, 0, 1 + i);
+        const month = date.getMonth() + 1;
+
+        const temperature =
+            27 + 3.5 * Math.sin((i / 365) * Math.PI * 2) +
+            Math.sin(i * 0.7) * 1.8;
+
+        const humidity =
+            72 + 12 * Math.sin((i / 365) * Math.PI * 2 + 1) +
+            Math.cos(i * 0.4) * 5;
+
+        const rainfall =
+            Math.max(0, 8 + 12 * Math.sin((i / 365) * Math.PI * 2 + 2) +
+            Math.sin(i * 1.3) * 10);
+
+        const windSpeed = 3 + Math.abs(Math.sin(i * 0.3)) * 7;
+        const solarRadiation = 14 + Math.max(0, Math.sin(i * 0.05)) * 9;
+
+        rows.push([
+            date.toISOString().slice(0, 10),
+            month,
+            Number(temperature.toFixed(1)),
+            Number(Math.min(98, Math.max(40, humidity)).toFixed(1)),
+            Number(rainfall.toFixed(1)),
+            Number(windSpeed.toFixed(1)),
+            Number(solarRadiation.toFixed(1))
+        ]);
+    }
+
+    return { headers, rows };
+}
+
+function generateSoilData() {
+    const headers = [
+        "Sample_ID", "Location", "Soil_Type", "Soil_pH",
+        "Organic_Matter", "Nitrogen", "Phosphorus",
+        "Potassium", "Moisture", "Bulk_Density"
+    ];
+
+    const rows = [];
+    const locations = ["North", "South", "East", "West"];
+    const soilTypes = ["Clay", "Loam", "Sandy"];
+
+    for (let i = 1; i <= 200; i++) {
+        const soilIndex = i % 3;
+
+        rows.push([
+            "S" + String(i).padStart(3, "0"),
+            locations[i % 4],
+            soilTypes[soilIndex],
+            Number((5.2 + (i % 15) * 0.12).toFixed(2)),
+            Number((1.2 + (i % 12) * 0.18).toFixed(2)),
+            Number((15 + (i % 20) * 2.1).toFixed(1)),
+            Number((8 + (i % 14) * 1.7).toFixed(1)),
+            Number((20 + (i % 18) * 2.3).toFixed(1)),
+            Number((18 + (i % 16) * 2.5).toFixed(1)),
+            Number((1.1 + soilIndex * 0.15 + (i % 8) * 0.025).toFixed(3))
+        ]);
+    }
+
+    return { headers, rows };
+}
+
+const fieldData = generateFieldExperimentData();
+const weatherData = generateWeatherData();
+const soilData = generateSoilData();
+
+const exampleDatasetList = [
+    {
+        name: "Agricultural Field Experiment",
+        filename: "agricultural_field_experiment.csv",
+        description:
+            "Field experiment data with crop varieties, treatments, blocks, plant measurements, and yield.",
+        rows: fieldData.rows,
+        headers: fieldData.headers,
+        icon: "🌾",
+        topics: "ANOVA, descriptive statistics, correlation, regression, boxplots, histograms",
+        count: "240 observations"
+    },
+    {
+        name: "Daily Weather Monitoring",
+        filename: "daily_weather_monitoring.csv",
+        description:
+            "One year of daily weather observations for time-series graphs and relationship analysis.",
+        rows: weatherData.rows,
+        headers: weatherData.headers,
+        icon: "🌦️",
+        topics: "Line graphs, time series, correlation, descriptive statistics, scatter plots",
+        count: "365 observations"
+    },
+    {
+        name: "Soil Properties Survey",
+        filename: "soil_properties_survey.csv",
+        description:
+            "Soil samples from different locations and soil types with chemical and physical measurements.",
+        rows: soilData.rows,
+        headers: soilData.headers,
+        icon: "🧪",
+        topics: "Frequency tables, descriptive statistics, boxplots, histograms, group comparisons",
+        count: "200 observations"
+    }
+];
+
+function convertDatasetToCSV(dataset) {
+    const escapeCSV = value => {
+        const text = String(value ?? "");
+        return '"' + text.replace(/"/g, '""') + '"';
+    };
+
+    return [
+        dataset.headers.map(escapeCSV).join(","),
+        ...dataset.rows.map(row => row.map(escapeCSV).join(","))
+    ].join("\n");
+}
+
+function downloadExampleDataset(dataset) {
+    const csv = "\uFEFF" + convertDatasetToCSV(dataset);
+    const blob = new Blob([csv], {
+        type: "text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = dataset.filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+}
+
+function useExampleDataset(dataset) {
+    const filename = dataset.filename.replace(
+        /\.(csv|xlsx|xls)$/i,
+        ""
+    ) + ".xlsx";
+
+    setActiveDataset(filename);
+    uploadedDataset = dataset.rows;
+
+    displayUploadedDataset(
+        filename,
+        dataset.headers,
+        dataset.rows.length
+    );
+
+    showStatus(dataset.name + " is ready to use.");
+}
+
+function renderExampleDatasets() {
+    if (!exampleDatasets) return;
+
+    exampleDatasets.innerHTML = "";
+
+    exampleDatasetList.forEach((dataset, index) => {
+        const card = document.createElement("article");
+        card.className = "example-card";
+
+        const filename = dataset.filename.replace(
+            /\.(csv|xlsx|xls)$/i,
+            ""
+        ) + ".xlsx";
+
+        card.innerHTML = `
+            <div class="dataset-card-top">
+                <span class="dataset-icon">${dataset.icon}</span>
+                <span class="dataset-type">EXCEL DATASET</span>
+            </div>
+
+            <h3>${dataset.name}</h3>
+
+            <p class="dataset-description">
+                ${dataset.description}
+            </p>
+
+            <div class="dataset-statistics">
+                <div>
+                    <strong>${dataset.rows.length}</strong>
+                    <span>Observations</span>
+                </div>
+
+                <div>
+                    <strong>${dataset.headers.length}</strong>
+                    <span>Variables</span>
+                </div>
+            </div>
+
+            <div class="dataset-topics">
+                <span class="topics-label">PRACTICE WITH</span>
+                <p>${dataset.topics}</p>
+            </div>
+
+            <div class="dataset-filename">
+                <span>📄</span>
+                <span>${filename}</span>
+            </div>
+
+            <div class="dataset-actions">
+                <button class="download-dataset-btn" type="button">
+                    ↓ Download Excel
+                </button>
+
+                <button class="use-dataset-btn" type="button">
+                    Use Dataset
+                </button>
+            </div>
+        `;
+
+        const downloadBtn = card.querySelector(".download-dataset-btn");
+        const useBtn = card.querySelector(".use-dataset-btn");
+
+        downloadBtn.addEventListener("click", () => {
+            if (!window.XLSX) {
+                showStatus("Excel library is not available.");
+                return;
+            }
+
+            try {
+                const worksheet = XLSX.utils.aoa_to_sheet([
+                    dataset.headers,
+                    ...dataset.rows
+                ]);
+
+                worksheet["!cols"] = dataset.headers.map(header => ({
+                    wch: Math.max(String(header).length + 3, 15)
+                }));
+
+                const workbook = XLSX.utils.book_new();
+
+                XLSX.utils.book_append_sheet(
+                    workbook,
+                    worksheet,
+                    "Practice Data"
+                );
+
+                XLSX.writeFile(workbook, filename);
+
+                showStatus(dataset.name + " downloaded successfully!");
+            } catch (error) {
+                showStatus("Unable to generate the Excel file.");
+                console.error(error);
+            }
+        });
+
+        useBtn.addEventListener("click", () => {
+            useExampleDataset(dataset);
+
+            if (activeScript) {
+                renderCustomization(activeScript);
+                updateCode();
+            }
+
+            document.getElementById("repository").scrollIntoView({
+                behavior: "smooth"
+            });
+        });
+
+        exampleDatasets.appendChild(card);
+    });
+}
+
+/* =========================================================
+   22. STATISTICAL METHOD GUIDE
+   ========================================================= */
+
+const methodGuideItems = [
+    {
+        title: "Descriptive Statistics",
+        description:
+            "Use to summarize and describe the characteristics of your dataset."
+    },
+    {
+        title: "Correlation Analysis",
+        description:
+            "Use to measure the strength and direction of association between numeric variables."
+    },
+    {
+        title: "One-Way ANOVA",
+        description:
+            "Use to compare the means of three or more independent groups when assumptions are appropriate."
+    },
+    {
+        title: "Kruskal-Wallis Test",
+        description:
+            "Use as a rank-based alternative to one-way ANOVA for independent groups."
+    },
+    {
+        title: "Independent Samples t-Test",
+        description:
+            "Use to compare the means of two independent groups."
+    },
+    {
+        title: "Principal Component Analysis",
+        description:
+            "Use to reduce dimensionality and explore patterns among correlated numeric variables."
+    },
+    {
+        title: "Regression Analysis",
+        description:
+            "Use to model the relationship between a response variable and one or more predictors."
+    },
+    {
+        title: "Dose-Response Analysis",
+        description:
+            "Use to model how a measured response changes across application doses."
+    },
+    {
+        title: "Genotype by Environment Analysis",
+        description:
+            "Use for multi-environment agricultural trials to study genotype performance and stability."
+    }
+];
+
+
+
+let activeMethodGuideGroup = null;
+
+const methodGuideCategories = [
+    {
+        title: "Experimental Design",
+        description: "Explore research layouts, treatments, and experimental arrangements.",
+        image: "experimental-design.jpg",
+        icon: "🌱",
+        topics: [
+            {
+                title: "Completely Randomized Design (CRD)",
+                description: "Used when experimental units are relatively homogeneous and treatments are assigned completely at random."
+            },
+            {
+                title: "Randomized Complete Block Design (RCBD)",
+                description: "Used when experimental units can be grouped into blocks to control variation."
+            },
+            {
+                title: "Factorial Design",
+                description: "Used to investigate two or more factors and their individual and interaction effects."
+            },
+            {
+                title: "Split-Plot Design",
+                description: "Used when one factor requires larger experimental units or different randomization."
+            }
+        ]
+    },
+    {
+        title: "Statistical Methods",
+        description: "Explore descriptive statistics, hypothesis tests, and statistical models.",
+        image: "statistical-methods.jpg",
+        icon: "📊",
+        topics: methodGuideItems.map(item => ({
+            title: item.title,
+            description: item.description
+        }))
+    },
+    {
+        title: "Plant and Crop Analysis",
+        description: "Methods for crop growth, disease assessment, yield, and treatment response.",
+        image: "plant-crop-analysis.jpg",
+        icon: "🌿",
+        topics: [
+            {
+                title: "Dose-Response Analysis",
+                description: "Models how plant or biological responses change across different treatment doses."
+            },
+            {
+                title: "Genotype by Environment Analysis",
+                description: "Evaluates genotype performance and stability across different environments."
+            },
+            {
+                title: "Area Under the Disease Progress Curve (AUDPC)",
+                description: "Summarizes disease development over time."
+            },
+            {
+                title: "Germination Analysis",
+                description: "Evaluates seed germination percentage and performance across treatments."
+            },
+            {
+                title: "Crop Growth Analysis",
+                description: "Examines changes in plant growth measurements over time."
+            }
+        ]
+    },
+    {
+        title: "Molecular Biology",
+        description: "Explore gene expression, differential expression, and functional enrichment.",
+        image: "molecular-biology.jpg",
+        icon: "🧬",
+        topics: [
+            {
+                title: "GO Enrichment Analysis",
+                description: "Identifies enriched biological processes, cellular components, and molecular functions."
+            },
+            {
+                title: "Differential Gene Expression",
+                description: "Identifies genes whose expression differs between experimental conditions."
+            },
+            {
+                title: "Log2 Fold Change",
+                description: "Measures the direction and magnitude of gene expression differences."
+            },
+            {
+                title: "MA Plot",
+                description: "Displays log2 fold change against average normalized expression."
+            },
+            {
+                title: "Gene Expression Heatmap",
+                description: "Displays gene expression patterns across samples."
+            }
+        ]
+    }
+];
+
+const methodGuideSearch = "";
+
+function renderMethodGuide(searchTerm = "") {
+    if (!methodGuide) return;
+
+    const term = searchTerm.toLowerCase().trim();
+
+    methodGuide.innerHTML = "";
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "research-guide";
+
+    // HEADER
+    const heading = document.createElement("div");
+    heading.className = "research-guide-heading";
+
+    heading.innerHTML = `
+        <span class="research-guide-eyebrow">
+            RESEARCH RESOURCES
+        </span>
+
+        <h2>Explore Research Methods</h2>
+
+        <p>
+            A collection of statistical methods and analytical
+            references for agricultural and biological research.
+        </p>
+    `;
+
+    wrapper.appendChild(heading);
+
+    // SEARCH BAR
+    const searchBox = document.createElement("div");
+    searchBox.className = "research-guide-search";
+
+    searchBox.innerHTML = `
+        <span>⌕</span>
+        <input
+            type="search"
+            id="methodGuideSearch"
+            placeholder="Search research methods..."
+            value="${searchTerm.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"
+        >
+    `;
+
+    wrapper.appendChild(searchBox);
+
+    // SEARCH EVENT
+    const searchInputGuide = searchBox.querySelector("input");
+
+    searchInputGuide.addEventListener("input", event => {
+        const cursorPosition = event.target.selectionStart;
+        const value = event.target.value;
+
+        renderMethodGuide(value);
+
+        const newInput = document.getElementById("methodGuideSearch");
+
+        if (newInput) {
+            newInput.focus();
+            newInput.setSelectionRange(cursorPosition, cursorPosition);
+        }
+    });
+
+    // SELECTED CATEGORY VIEW
+    if (activeMethodGuideGroup) {
+        const category = methodGuideCategories.find(
+            item => item.title === activeMethodGuideGroup
+        );
+
+        const backButton = document.createElement("button");
+        backButton.className = "guide-back-btn";
+        backButton.textContent = "← Back to Research Methods";
+
+        backButton.addEventListener("click", () => {
+            activeMethodGuideGroup = null;
+            renderMethodGuide(searchTerm);
+        });
+
+        wrapper.appendChild(backButton);
+
+        if (!category) {
+            methodGuide.appendChild(wrapper);
+            return;
+        }
+
+        const detailHeading = document.createElement("h3");
+        detailHeading.className = "guide-detail-heading";
+        detailHeading.textContent = category.title;
+
+        wrapper.appendChild(detailHeading);
+
+        const detailDescription = document.createElement("p");
+        detailDescription.className = "guide-detail-description";
+        detailDescription.textContent = category.description;
+
+        wrapper.appendChild(detailDescription);
+
+        const filteredTopics = category.topics.filter(topic =>
+            `${topic.title} ${topic.description}`
+                .toLowerCase()
+                .includes(term)
+        );
+
+        if (filteredTopics.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "guide-empty";
+            empty.textContent = "No matching research methods found.";
+            wrapper.appendChild(empty);
+        }
+
+        filteredTopics.forEach(topic => {
+            const card = document.createElement("article");
+            card.className = "guide-topic-card";
+
+            const title = document.createElement("h4");
+            title.textContent = topic.title;
+
+            const description = document.createElement("p");
+            description.textContent = topic.description;
+
+            card.appendChild(title);
+            card.appendChild(description);
+
+            wrapper.appendChild(card);
+        });
+
+        methodGuide.appendChild(wrapper);
+        return;
+    }
+
+    // CATEGORY CARDS
+    const grid = document.createElement("div");
+    grid.className = "research-guide-grid";
+
+    methodGuideCategories.forEach(category => {
+        const matches =
+            !term ||
+            category.title.toLowerCase().includes(term) ||
+            category.description.toLowerCase().includes(term) ||
+            category.topics.some(topic =>
+                `${topic.title} ${topic.description}`
+                    .toLowerCase()
+                    .includes(term)
+            );
+
+        if (!matches) return;
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "research-guide-card";
+
+        card.innerHTML = `
+            <div class="research-guide-image">
+                <img
+                    src="${category.image}"
+                    alt="${category.title}"
+                    loading="lazy"
+                >
+            </div>
+
+            <div class="research-guide-card-content">
+                <div class="research-guide-icon">
+                    ${category.icon}
+                </div>
+
+                <div class="research-guide-card-text">
+                    <h3>${category.title}</h3>
+                    <p>${category.description}</p>
+                    <span>Explore methods →</span>
+                </div>
+            </div>
+        `;
+
+        card.addEventListener("click", () => {
+            activeMethodGuideGroup = category.title;
+            renderMethodGuide(searchInputGuide.value);
+        });
+
+        grid.appendChild(card);
+    });
+
+    wrapper.appendChild(grid);
+
+    // ASSUMPTIONS AND INTERPRETATION GUIDE
+    const guideBanner = document.createElement("button");
+    guideBanner.type = "button";
+    guideBanner.className = "assumptions-guide-banner";
+
+    guideBanner.innerHTML = `
+        <div class="assumptions-guide-icon">📖</div>
+
+        <div class="assumptions-guide-content">
+            <h3>Assumptions and Interpretation Guide</h3>
+            <p>
+                Learn about normality, homogeneity, independence,
+                significance, and interpreting statistical results.
+            </p>
+        </div>
+
+        <span class="assumptions-guide-arrow">→</span>
+    `;
+
+    guideBanner.addEventListener("click", () => {
+        activeMethodGuideGroup = "Statistical Methods";
+        renderMethodGuide("");
+    });
+
+    wrapper.appendChild(guideBanner);
+
+    if (term && grid.children.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "guide-empty";
+        empty.textContent = "No matching research categories found.";
+        wrapper.appendChild(empty);
+    }
+
+    methodGuide.appendChild(wrapper);
+}
+
+
+/* =========================================================
+   23. INITIALIZE APPLICATION
+   ========================================================= */
+
+function initializeAgroCode() {
+    createVisualizationSubcategories();
+    setupCategoryListeners();
+
+    renderScripts();
+    renderExampleDatasets();
+    renderMethodGuide();
+
+    updateDatasetDisplay();
+
+    if (scripts.length > 0) {
+        selectScript(scripts[0]);
+    }
+
+    console.log("AgroCode initialized successfully.");
+    console.log("Total available scripts:", scripts.length);
+}
+
+initializeAgroCode();
+
+/* =========================================================
+   AGROCODE - STATISTICAL TEST EXPANSION
+   Append this block at the END of the existing script.js
+   ========================================================= */
+
+/* =========================
+   1. STATISTICAL TEST CATEGORIES
+   ========================= */
+
+const statisticalTestCategories = [
+    { key: "test_parametric", label: "Parametric Tests" },
+    { key: "test_nonparametric", label: "Nonparametric Tests" },
+    { key: "test_categorical", label: "Categorical Data Tests" },
+    { key: "test_correlation", label: "Correlation and Association" },
+    { key: "test_assumptions", label: "Assumption and Diagnostic Tests" },
+    { key: "test_posthoc", label: "Post Hoc Tests" }
+];
+
+statisticalTestCategories.forEach(category => {
+    categoryLabels[category.key] = category.label;
+});
+
+/* Move existing tests into their respective subcategories */
+
+const existingTestCategories = {
+    10: "test_correlation",
+    11: "test_parametric",
+    12: "test_nonparametric",
+    13: "test_parametric"
+};
+
+scripts.forEach(script => {
+    if (existingTestCategories[script.id]) {
+        script.category = existingTestCategories[script.id];
+    }
+});
+
+/* =========================
+   2. PARAMETRIC TESTS
+   ========================= */
+
+
+addScript(
+    58,
+    "Paired Samples t-Test",
+    "Compare two related measurements, such as before-and-after observations.",
+    "test_parametric",
+    [
+        { key: "before", label: "First measurement", value: "Before" },
+        { key: "after", label: "Second measurement", value: "After" }
+    ],
+    v => (
+        "{{import}}\n" +
+
+        "# Extract the paired measurements\n" +
+        "before_values <- data[[" + rString(v.before) + "]]\n" +
+        "after_values <- data[[" + rString(v.after) + "]]\n\n" +
+
+        "# Validate that both variables are numeric\n" +
+        "if (!is.numeric(before_values) || !is.numeric(after_values)) {\n" +
+        "  stop('Both measurement variables must be numeric.')\n" +
+        "}\n\n" +
+
+        "# Keep only complete pairs\n" +
+        "paired_data <- data.frame(\n" +
+        "  before = before_values,\n" +
+        "  after = after_values\n" +
+        ")\n" +
+        "paired_data <- paired_data[complete.cases(paired_data), ]\n\n" +
+
+        "# Check the number of valid pairs\n" +
+        "if (nrow(paired_data) < 2) {\n" +
+        "  stop('At least two complete pairs are required.')\n" +
+        "}\n\n" +
+
+        "# Perform paired samples t-test\n" +
+        "t.test(\n" +
+        "  paired_data$before,\n" +
+        "  paired_data$after,\n" +
+        "  paired = TRUE\n" +
+        ")"
+    )
+);
+
+
+
+addScript(
+    59,
+    "Two-Way ANOVA",
+    "Examine the effects of two categorical factors and their interaction on a numeric response.",
+    "test_parametric",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "factor1", label: "First factor", value: "Fertilizer" },
+        { key: "factor2", label: "Second factor", value: "Variety" }
+    ],
+    v => (
+        "{{import}}\n" +
+
+        "# Prepare selected variables\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  factor1 = as.factor(data[[" + rString(v.factor1) + "]]),\n" +
+        "  factor2 = as.factor(data[[" + rString(v.factor2) + "]] )\n" +
+        ")\n\n" +
+
+        "# Validate response variable\n" +
+        "if (!is.numeric(analysis_data$response)) {\n" +
+        "  stop('The response variable must be numeric.')\n" +
+        "}\n\n" +
+
+        "# Remove incomplete observations\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$factor1 <- droplevels(analysis_data$factor1)\n" +
+        "analysis_data$factor2 <- droplevels(analysis_data$factor2)\n\n" +
+
+        "# Check factor levels\n" +
+        "if (nlevels(analysis_data$factor1) < 2 || nlevels(analysis_data$factor2) < 2) {\n" +
+        "  stop('Each factor must have at least two valid levels.')\n" +
+        "}\n\n" +
+
+        "# Check residual degrees of freedom\n" +
+        "if (nrow(analysis_data) <= nlevels(analysis_data$factor1) * nlevels(analysis_data$factor2)) {\n" +
+        "  stop('Insufficient observations to estimate the model residual variance.')\n" +
+        "}\n\n" +
+
+        "# Perform Two-Way ANOVA, including interaction\n" +
+        "model <- aov(response ~ factor1 * factor2, data = analysis_data)\n\n" +
+        "summary(model)"
+    )
+);
+
+
+
+addScript(
+    60,
+    "Factorial ANOVA",
+    "Analyze the main and interaction effects of three experimental factors.",
+    "test_parametric",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "factor1", label: "First factor", value: "Fertilizer" },
+        { key: "factor2", label: "Second factor", value: "Variety" },
+        { key: "factor3", label: "Third factor", value: "Location" }
+    ],
+    v => (
+        "{{import}}\n" +
+
+        "# Prepare analysis variables\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  factor1 = as.factor(data[[" + rString(v.factor1) + "]]),\n" +
+        "  factor2 = as.factor(data[[" + rString(v.factor2) + "]]),\n" +
+        "  factor3 = as.factor(data[[" + rString(v.factor3) + "]])\n" +
+        ")\n\n" +
+
+        "# Validate response variable\n" +
+        "if (!is.numeric(analysis_data$response)) {\n" +
+        "  stop('The response variable must be numeric.')\n" +
+        "}\n\n" +
+
+        "# Remove incomplete observations\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$factor1 <- droplevels(analysis_data$factor1)\n" +
+        "analysis_data$factor2 <- droplevels(analysis_data$factor2)\n" +
+        "analysis_data$factor3 <- droplevels(analysis_data$factor3)\n\n" +
+
+        "# Check factor levels\n" +
+        "if (any(c(\n" +
+        "  nlevels(analysis_data$factor1),\n" +
+        "  nlevels(analysis_data$factor2),\n" +
+        "  nlevels(analysis_data$factor3)\n" +
+        ") < 2)) {\n" +
+        "  stop('Each factor must have at least two valid levels.')\n" +
+        "}\n\n" +
+
+        "# Check whether residual variance can be estimated\n" +
+        "number_of_cells <- with(\n" +
+        "  analysis_data,\n" +
+        "  nlevels(factor1) * nlevels(factor2) * nlevels(factor3)\n" +
+        ")\n" +
+        "if (nrow(analysis_data) <= number_of_cells) {\n" +
+        "  stop('Insufficient observations to estimate residual variance for this full factorial model.')\n" +
+        "}\n\n" +
+
+        "# Fit three-factor factorial ANOVA\n" +
+        "model <- aov(response ~ factor1 * factor2 * factor3, data = analysis_data)\n\n" +
+        "summary(model)"
+    )
+);
+
+
+
+addScript(
+    61,
+    "Repeated Measures ANOVA",
+    "Compare measurements taken repeatedly from the same experimental units.",
+    "test_parametric",
+    [
+        { key: "response", label: "Response variable", value: "Height" },
+        { key: "subject", label: "Subject or plant ID", value: "Plant_ID" },
+        { key: "time", label: "Measurement time factor", value: "Week" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(afex)\n\n" +
+
+        "# Prepare repeated-measures data\n" +
+        "analysis_data <- data.frame(\n" +
+        "  subject = as.factor(data[[" + rString(v.subject) + "]]),\n" +
+        "  time = as.factor(data[[" + rString(v.time) + "]]),\n" +
+        "  response = data[[" + rString(v.response) + "]]\n" +
+        ")\n\n" +
+
+        "# Validate response variable\n" +
+        "if (!is.numeric(analysis_data$response)) {\n" +
+        "  stop('The response variable must be numeric.')\n" +
+        "}\n\n" +
+
+        "# Remove incomplete observations\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$subject <- droplevels(analysis_data$subject)\n" +
+        "analysis_data$time <- droplevels(analysis_data$time)\n\n" +
+
+        "# Check minimum requirements\n" +
+        "if (nlevels(analysis_data$subject) < 2) {\n" +
+        "  stop('At least two subjects are required.')\n" +
+        "}\n" +
+        "if (nlevels(analysis_data$time) < 2) {\n" +
+        "  stop('At least two measurement times are required.')\n" +
+        "}\n\n" +
+
+        "# Check for duplicate subject-time observations\n" +
+        "observation_counts <- xtabs(~ subject + time, data = analysis_data)\n" +
+        "if (any(observation_counts > 1)) {\n" +
+        "  stop('Duplicate measurements found for a subject at the same time. Resolve duplicates before analysis.')\n" +
+        "}\n\n" +
+
+        "# Retain subjects with complete measurements at every time\n" +
+        "complete_subjects <- rownames(observation_counts)[\n" +
+        "  rowSums(observation_counts == 1) == ncol(observation_counts)\n" +
+        "]\n" +
+        "analysis_data <- analysis_data[\n" +
+        "  analysis_data$subject %in% complete_subjects, ]\n" +
+        "analysis_data$subject <- droplevels(analysis_data$subject)\n" +
+        "analysis_data$time <- droplevels(analysis_data$time)\n\n" +
+
+        "if (nlevels(analysis_data$subject) < 2 || nlevels(analysis_data$time) < 2) {\n" +
+        "  stop('Not enough complete subjects and measurement times remain for repeated-measures ANOVA.')\n" +
+        "}\n\n" +
+
+        "# Perform repeated-measures ANOVA\n" +
+        "model <- aov_ez(\n" +
+        "  id = 'subject',\n" +
+        "  dv = 'response',\n" +
+        "  within = 'time',\n" +
+        "  data = analysis_data\n" +
+        ")\n\n" +
+
+        "nice(model)"
+    ),
+    ["afex"]
+);
+
+
+addScript(
+    62,
+    "ANCOVA",
+    "Compare group means while controlling for a continuous covariate.",
+    "test_parametric",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" },
+        { key: "covariate", label: "Covariate", value: "Initial_Height" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "# Prepare selected variables using safe internal column names\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  group = as.factor(data[[" + rString(v.group) + "]]),\n" +
+        "  covariate = data[[" + rString(v.covariate) + "]]\n" +
+        ")\n\n" +
+        "if (!is.numeric(analysis_data$response) || !is.numeric(analysis_data$covariate)) {\n" +
+        "  stop('The response and covariate variables must both be numeric.')\n" +
+        "}\n\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$group <- droplevels(analysis_data$group)\n" +
+        "if (nlevels(analysis_data$group) < 2) stop('At least two groups are required.')\n" +
+        "if (nrow(analysis_data) <= nlevels(analysis_data$group) + 1) {\n" +
+        "  stop('Insufficient complete observations to estimate the ANCOVA model.')\n" +
+        "}\n\n" +
+        "model <- lm(response ~ group + covariate, data = analysis_data)\n" +
+        "anova(model)\n" +
+        "summary(model)\n\n" +
+        "# Check homogeneity of regression slopes\n" +
+        "interaction_model <- lm(response ~ group * covariate, data = analysis_data)\n" +
+        "anova(model, interaction_model)"
+    )
+);
+
+/* =========================
+   3. NONPARAMETRIC TESTS
+   ========================= */
+
+
+addScript(
+    63,
+    "Mann-Whitney U Test",
+    "Compare two independent groups using ranks.",
+    "test_nonparametric",
+    [
+        { key: "response", label: "Numeric or ordinal variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" },
+        { key: "group1", label: "First group to compare", value: "Control" },
+        { key: "group2", label: "Second group to compare", value: "Inorganic" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "selected_groups <- c(" + rString(v.group1) + ", " +
+        rString(v.group2) + ")\n\n" +
+        "if (length(unique(selected_groups)) != 2) {\n" +
+        "  stop('Please select two different groups.')\n" +
+        "}\n\n" +
+        "if (!all(selected_groups %in% unique(as.character(data[[" +
+        rString(v.group) + "]])))) {\n" +
+        "  stop('One or both selected groups were not found in the dataset.')\n" +
+        "}\n\n" +
+        "test_data <- data[\n" +
+        "  as.character(data[[" + rString(v.group) +
+        "]]) %in% selected_groups,\n" +
+        "  , drop = FALSE\n" +
+        "]\n\n" +
+        "test_data[[" + rString(v.group) +
+        "]] <- factor(test_data[[" + rString(v.group) +
+        "]], levels = selected_groups)\n\n" +
+        "wilcox.test(\n" +
+        "  test_data[[" + rString(v.response) + "]] ~\n" +
+        "    test_data[[" + rString(v.group) + "]],\n" +
+        "  exact = FALSE\n" +
+        ")"
+    )
+);
+
+
+addScript(
+    64,
+    "Wilcoxon Signed-Rank Test",
+    "Compare two related measurements using ranks.",
+    "test_nonparametric",
+    [
+        { key: "before", label: "First measurement", value: "Before" },
+        { key: "after", label: "Second measurement", value: "After" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "wilcox.test(\n" +
+        "  data[[" + rString(v.before) + "]],\n" +
+        "  data[[" + rString(v.after) + "]],\n" +
+        "  paired = TRUE,\n" +
+        "  exact = FALSE\n" +
+        ")"
+    )
+);
+
+addScript(
+    65,
+    "Friedman Test",
+    "Compare three or more related groups or repeated measurements.",
+    "test_nonparametric",
+    [
+        { key: "response", label: "Response variable", value: "Height" },
+        { key: "treatment", label: "Repeated condition", value: "Treatment" },
+        { key: "subject", label: "Subject or block ID", value: "Plant_ID" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "analysis_data <- data.frame(\n" +
+        "  response = data[[" + rString(v.response) + "]],\n" +
+        "  treatment = as.factor(data[[" + rString(v.treatment) + "]]),\n" +
+        "  subject = as.factor(data[[" + rString(v.subject) + "]])\n" +
+        ")\n\n" +
+        "if (!is.numeric(analysis_data$response)) stop('The response variable must be numeric.')\n" +
+        "analysis_data <- analysis_data[complete.cases(analysis_data), ]\n" +
+        "analysis_data$treatment <- droplevels(analysis_data$treatment)\n" +
+        "analysis_data$subject <- droplevels(analysis_data$subject)\n" +
+        "if (nlevels(analysis_data$treatment) < 3) stop('At least three repeated conditions are required.')\n" +
+        "if (nlevels(analysis_data$subject) < 2) stop('At least two subjects or blocks are required.')\n\n" +
+        "cell_counts <- xtabs(~ subject + treatment, data = analysis_data)\n" +
+        "if (any(cell_counts > 1)) stop('Duplicate subject-condition measurements found. Resolve duplicates before analysis.')\n" +
+        "complete_subjects <- rownames(cell_counts)[rowSums(cell_counts == 1) == ncol(cell_counts)]\n" +
+        "analysis_data <- analysis_data[analysis_data$subject %in% complete_subjects, ]\n" +
+        "analysis_data$subject <- droplevels(analysis_data$subject)\n" +
+        "analysis_data$treatment <- droplevels(analysis_data$treatment)\n" +
+        "if (nlevels(analysis_data$subject) < 2) stop('Fewer than two complete subjects remain.')\n\n" +
+        "friedman.test(response ~ treatment | subject, data = analysis_data)"
+    )
+);
+
+addScript(
+    66,
+    "Sign Test",
+    "Test whether the median of one numeric sample equals a specified value.",
+    "test_nonparametric",
+    [
+        { key: "variable", label: "Numeric variable", value: "Height" },
+        { key: "mu", label: "Hypothesized median", value: "0" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(BSDA)\n\n" +
+        "SIGN.test(\n" +
+        "  data[[" + rString(v.variable) + "]],\n" +
+        "  md = " + Number(v.mu) + "\n" +
+        ")"
+    ),
+    ["BSDA"]
+);
+
+/* =========================
+   4. CATEGORICAL DATA TESTS
+   ========================= */
+
+addScript(
+    67,
+    "Chi-Square Test of Independence",
+    "Determine whether two categorical variables are associated.",
+    "test_categorical",
+    [
+        { key: "var1", label: "First categorical variable", value: "Treatment" },
+        { key: "var2", label: "Second categorical variable", value: "Outcome" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "tab <- table(\n" +
+        "  data[[" + rString(v.var1) + "]],\n" +
+        "  data[[" + rString(v.var2) + "]]\n" +
+        ")\n\n" +
+        "print(tab)\n" +
+        "chisq.test(tab)"
+    )
+);
+
+addScript(
+    68,
+    "Chi-Square Goodness-of-Fit Test",
+    "Determine whether observed frequencies follow an expected distribution.",
+    "test_categorical",
+    [
+        { key: "variable", label: "Categorical variable", value: "Variety" },
+        { key: "expected", label: "Expected proportions separated by commas", value: "0.25, 0.25, 0.25, 0.25" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "observed <- table(data[[" + rString(v.variable) + "]])\n" +
+        "expected_prop <- c(" + v.expected + ")\n\n" +
+        "if (length(observed) != length(expected_prop)) {\n" +
+        "  stop('The number of expected proportions must match the number of categories.')\n" +
+        "}\n\n" +
+        "chisq.test(observed, p = expected_prop)"
+    )
+);
+
+addScript(
+    69,
+    "Fisher's Exact Test",
+    "Test association between categorical variables, particularly with small expected counts.",
+    "test_categorical",
+    [
+        { key: "var1", label: "First categorical variable", value: "Treatment" },
+        { key: "var2", label: "Second categorical variable", value: "Outcome" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "tab <- table(\n" +
+        "  data[[" + rString(v.var1) + "]],\n" +
+        "  data[[" + rString(v.var2) + "]]\n" +
+        ")\n\n" +
+        "print(tab)\n" +
+        "fisher.test(tab)"
+    )
+);
+
+addScript(
+    70,
+    "McNemar Test",
+    "Test changes in paired binary categorical responses.",
+    "test_categorical",
+    [
+        { key: "before", label: "Before measurement", value: "Before" },
+        { key: "after", label: "After measurement", value: "After" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "tab <- table(\n" +
+        "  data[[" + rString(v.before) + "]],\n" +
+        "  data[[" + rString(v.after) + "]]\n" +
+        ")\n\n" +
+        "print(tab)\n" +
+        "mcnemar.test(tab)"
+    )
+);
+
+addScript(
+    71,
+    "Cochran's Q Test",
+    "Compare three or more related binary responses.",
+    "test_categorical",
+    [
+        { key: "columns", label: "Binary response columns separated by commas", value: "Method_A, Method_B, Method_C" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(DescTools)\n\n" +
+        "binary_data <- data[c(" +
+        v.columns.split(",").map(x => rString(x.trim())).join(", ") +
+        ")]\n\n" +
+        "CochranQTest(as.matrix(binary_data))"
+    ),
+    ["DescTools"]
+);
+
+/* =========================
+   5. CORRELATION AND ASSOCIATION
+   ========================= */
+
+addScript(
+    72,
+    "Pearson Correlation Test",
+    "Measure the strength of linear association between two numeric variables.",
+    "test_correlation",
+    [
+        { key: "x", label: "First numeric variable", value: "Height" },
+        { key: "y", label: "Second numeric variable", value: "Yield" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "cor.test(\n" +
+        "  data[[" + rString(v.x) + "]],\n" +
+        "  data[[" + rString(v.y) + "]],\n" +
+        "  method = 'pearson'\n" +
+        ")"
+    )
+);
+
+addScript(
+    73,
+    "Spearman Rank Correlation",
+    "Measure monotonic association using ranked observations.",
+    "test_correlation",
+    [
+        { key: "x", label: "First variable", value: "Height" },
+        { key: "y", label: "Second variable", value: "Yield" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "cor.test(\n" +
+        "  data[[" + rString(v.x) + "]],\n" +
+        "  data[[" + rString(v.y) + "]],\n" +
+        "  method = 'spearman',\n" +
+        "  exact = FALSE\n" +
+        ")"
+    )
+);
+
+addScript(
+    74,
+    "Kendall's Tau Correlation",
+    "Measure ordinal association using concordant and discordant pairs.",
+    "test_correlation",
+    [
+        { key: "x", label: "First variable", value: "Height" },
+        { key: "y", label: "Second variable", value: "Yield" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "cor.test(\n" +
+        "  data[[" + rString(v.x) + "]],\n" +
+        "  data[[" + rString(v.y) + "]],\n" +
+        "  method = 'kendall'\n" +
+        ")"
+    )
+);
+
+/* =========================
+   6. ASSUMPTION AND DIAGNOSTIC TESTS
+   ========================= */
+
+addScript(
+    75,
+    "Shapiro-Wilk Normality Test",
+    "Test whether a numeric variable is consistent with a normal distribution.",
+    "test_assumptions",
+    [
+        { key: "variable", label: "Numeric variable", value: "Yield" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "x <- na.omit(data[[" + rString(v.variable) + "]])\n\n" +
+        "if (length(x) < 3 || length(x) > 5000) {\n" +
+        "  stop('Shapiro-Wilk requires between 3 and 5000 non-missing observations.')\n" +
+        "}\n\n" +
+        "shapiro.test(x)"
+    )
+);
+
+addScript(
+    76,
+    "Levene's Test",
+    "Assess equality of variances across independent groups.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Numeric response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(car)\n\n" +
+        "leveneTest(\n" +
+        "  " + v.response + " ~ as.factor(" + v.group + "),\n" +
+        "  data = data\n" +
+        ")"
+    ),
+    ["car"]
+);
+
+addScript(
+    77,
+    "Bartlett's Test",
+    "Test whether multiple groups have equal variances under normality.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Numeric response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "bartlett.test(\n" +
+        "  data[[" + rString(v.response) + "]] ~\n" +
+        "  as.factor(data[[" + rString(v.group) + "]])\n" +
+        ")"
+    )
+);
+
+addScript(
+    78,
+    "Fligner-Killeen Test",
+    "Robust test for homogeneity of variances across groups.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Numeric response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "fligner.test(\n" +
+        "  data[[" + rString(v.response) + "]] ~\n" +
+        "  as.factor(data[[" + rString(v.group) + "]])\n" +
+        ")"
+    )
+);
+
+addScript(
+    79,
+    "Durbin-Watson Test",
+    "Check for autocorrelation in regression residuals.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictor", label: "Predictor variable", value: "Fertilizer" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(lmtest)\n\n" +
+        "model <- lm(" + v.response + " ~ " + v.predictor +
+        ", data = data)\n\n" +
+        "dwtest(model)"
+    ),
+    ["lmtest"]
+);
+
+addScript(
+    80,
+    "Breusch-Pagan Test",
+    "Test for heteroscedasticity in a regression model.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictors", label: "Predictor variables", value: "Fertilizer + Rainfall" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(lmtest)\n\n" +
+        "model <- lm(" + v.response + " ~ " + v.predictors +
+        ", data = data)\n\n" +
+        "bptest(model)"
+    ),
+    ["lmtest"]
+);
+
+addScript(
+    81,
+    "Variance Inflation Factor",
+    "Identify potential multicollinearity among regression predictors.",
+    "test_assumptions",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "predictors", label: "Predictor variables", value: "Height + Rainfall + Temperature" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(car)\n\n" +
+        "model <- lm(" + v.response + " ~ " + v.predictors +
+        ", data = data)\n\n" +
+        "vif(model)"
+    ),
+    ["car"]
+);
+
+/* =========================
+   7. POST HOC TESTS
+   ========================= */
+
+addScript(
+    82,
+    "Tukey HSD Test",
+    "Identify which group means differ after a significant one-way ANOVA.",
+    "test_posthoc",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "model <- aov(" + v.response + " ~ " + v.group +
+        ", data = data)\n\n" +
+        "summary(model)\n" +
+        "TukeyHSD(model)"
+    )
+);
+
+addScript(
+    83,
+    "Dunnett's Test",
+    "Compare several treatment groups against a control group.",
+    "test_posthoc",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "group", label: "Treatment variable", value: "Treatment" },
+        { key: "control", label: "Control group label", value: "Control" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(multcomp)\n\n" +
+        "data[[" + rString(v.group) + "]] <- relevel(\n" +
+        "  as.factor(data[[" + rString(v.group) + "]]),\n" +
+        "  ref = " + rString(v.control) + "\n" +
+        ")\n\n" +
+        "model <- aov(" + v.response + " ~ " + v.group + ", data = data)\n\n" +
+        "summary(glht(model, linfct = mcp(" + v.group + " = 'Dunnett')))"
+    ),
+    ["multcomp"]
+);
+
+addScript(
+    84,
+    "Games-Howell Test",
+    "Perform pairwise group comparisons when equal variances cannot be assumed.",
+    "test_posthoc",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(rstatix)\n\n" +
+        "games_howell_test(\n" +
+        "  data,\n" +
+        "  " + v.response + " ~ " + v.group + "\n" +
+        ")"
+    ),
+    ["rstatix"]
+);
+
+addScript(
+    85,
+    "Dunn's Post Hoc Test",
+    "Perform pairwise comparisons following a significant Kruskal-Wallis test.",
+    "test_posthoc",
+    [
+        { key: "response", label: "Response variable", value: "Yield" },
+        { key: "group", label: "Grouping variable", value: "Treatment" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(FSA)\n\n" +
+        "kruskal.test(" + v.response + " ~ " + v.group + ", data = data)\n\n" +
+        "dunnTest(\n" +
+        "  " + v.response + " ~ " + v.group + ",\n" +
+        "  data = data,\n" +
+        "  method = 'holm'\n" +
+        ")"
+    ),
+    ["FSA"]
+);
+
+/* =========================================================
+   8. CREATE STATISTICAL TEST SUBCATEGORY MENU
+   ========================================================= */
+
+function createStatisticalTestSubcategories() {
+    const testingButton = document.querySelector(
+        '.category[data-category="testing"]'
+    );
+
+    if (!testingButton) return;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "statistical-test-subcategories";
+
+    statisticalTestCategories.forEach(category => {
+        const button = document.createElement("button");
+
+        button.className = "category statistical-test-subcategory";
+        button.dataset.category = category.key;
+        button.textContent = category.label;
+
+        wrapper.appendChild(button);
+    });
+
+    testingButton.insertAdjacentElement("afterend", wrapper);
+
+    testingButton.dataset.category = "testing-parent";
+    testingButton.textContent = "Statistical Tests";
+
+    testingButton.addEventListener("click", event => {
+        event.stopPropagation();
+        wrapper.classList.toggle("expanded");
+    });
+
+    const style = document.createElement("style");
+
+    style.textContent = `
+        .statistical-test-subcategories {
+            display: none;
+            padding-left: 14px;
+            margin: 4px 0 8px;
+        }
+
+        .statistical-test-subcategories.expanded {
+            display: block;
+        }
+
+        .statistical-test-subcategory {
+            display: block;
+            width: 100%;
+            text-align: left;
+            font-size: 0.9em;
+            margin: 3px 0;
+        }
+
+        .statistical-test-subcategory.active {
+            font-weight: 600;
+        }
+    `;
+
+    document.head.appendChild(style);
+}
+
+/* =========================================================
+   9. REFRESH SCRIPT REPOSITORY
+   ========================================================= */
+
+createStatisticalTestSubcategories();
+
+renderScripts();
+
+console.log("Statistical test categories added.");
+console.log("Total available scripts:", scripts.length);
+
+/* =========================================
+   DATA-DRIVEN SAMPLING SITE MAPPER
+========================================= */
+
+let samplingMap = null;
+let samplingMarkers = [];
+
+const mapLatitude = document.getElementById("mapLatitude");
+const mapLongitude = document.getElementById("mapLongitude");
+const mapCategory = document.getElementById("mapCategory");
+const mapCategoryValue = document.getElementById("mapCategoryValue");
+const mapRecordCount = document.getElementById("mapRecordCount");
+const samplingMapStatus = document.getElementById("samplingMapStatus");
+
+// Detect possible coordinate columns
+function detectMapColumn(columns, patterns) {
+    return columns.find(column =>
+        patterns.some(pattern =>
+            pattern.test(String(column).toLowerCase().trim())
+        )
+    ) || "";
+}
+
+// Initialize Leaflet
+function initializeSamplingMapper() {
+    const mapElement = document.getElementById("samplingMap");
+
+    if (!mapElement || typeof L === "undefined") {
+        if (samplingMapStatus) {
+            samplingMapStatus.textContent =
+                "Map library could not be loaded. Check your internet connection.";
+        }
+        return;
+    }
+
+    samplingMap = L.map("samplingMap").setView(
+        [12.8797, 121.7740],
+        6
+    );
+
+    L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+            attribution: "&copy; OpenStreetMap contributors",
+            maxZoom: 19
+        }
+    ).addTo(samplingMap);
+
+    mapLatitude.addEventListener("change", updateSamplingMarkers);
+    mapLongitude.addEventListener("change", updateSamplingMarkers);
+    mapCategory.addEventListener("change", updateMapCategoryValues);
+    mapCategoryValue.addEventListener("change", updateSamplingMarkers);
+}
+
+// Populate mapping controls from uploaded dataset
+function prepareSamplingMapper(rows, columns) {
+    if (!mapLatitude || !samplingMap) return;
+
+    const latitudeColumn = detectMapColumn(columns, [
+        /^latitude$/,
+        /^lat$/,
+        /latitude/
+    ]);
+
+    const longitudeColumn = detectMapColumn(columns, [
+        /^longitude$/,
+        /^lon$/,
+        /^lng$/,
+        /longitude/
+    ]);
+
+    const categoryColumn = detectMapColumn(columns, [
+        /commodity/,
+        /category/,
+        /type$/,
+        /classification/,
+        /group/
+    ]);
+
+    populateMapSelect(mapLatitude, columns, "Select latitude column");
+    populateMapSelect(mapLongitude, columns, "Select longitude column");
+    populateMapSelect(mapCategory, columns, "No category filter", true);
+
+    mapLatitude.value = latitudeColumn;
+    mapLongitude.value = longitudeColumn;
+    mapCategory.value = categoryColumn;
+
+    updateMapCategoryValues();
+
+    if (!latitudeColumn || !longitudeColumn) {
+        samplingMapStatus.textContent =
+            "Dataset loaded, but latitude and longitude columns were not detected. Select the correct coordinate columns if they are available.";
+        mapRecordCount.textContent = "0";
+        clearSamplingMarkers();
+        return;
+    }
+
+    updateSamplingMarkers();
+}
+
+// Populate a select element
+function populateMapSelect(select, columns, defaultLabel, allowEmpty = false) {
+    select.innerHTML = "";
+
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = defaultLabel;
+    select.appendChild(defaultOption);
+
+    columns.forEach(column => {
+        const option = document.createElement("option");
+        option.value = column;
+        option.textContent = column;
+        select.appendChild(option);
+    });
+}
+
+// Generate category values dynamically
+function updateMapCategoryValues() {
+    if (!uploadedDataset || !mapCategory) return;
+
+    const selectedColumn = mapCategory.value;
+
+    mapCategoryValue.innerHTML = "";
+
+    const allOption = document.createElement("option");
+    allOption.value = "";
+    allOption.textContent = "All records";
+    mapCategoryValue.appendChild(allOption);
+
+    if (selectedColumn) {
+        const values = [
+            ...new Set(
+                uploadedDataset
+                    .map(row => String(row[selectedColumn] ?? "").trim())
+                    .filter(value => value !== "")
+            )
+        ].sort();
+
+        values.forEach(value => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            mapCategoryValue.appendChild(option);
+        });
+    }
+
+    updateSamplingMarkers();
+}
+
+// Remove previous markers
+function clearSamplingMarkers() {
+    samplingMarkers.forEach(marker => samplingMap.removeLayer(marker));
+    samplingMarkers = [];
+}
+
+// Display uploaded records on the map
+function updateSamplingMarkers() {
+    if (!samplingMap || !uploadedDataset) return;
+
+    const latitudeColumn = mapLatitude.value;
+    const longitudeColumn = mapLongitude.value;
+    const categoryColumn = mapCategory.value;
+    const categoryValue = mapCategoryValue.value;
+
+    clearSamplingMarkers();
+
+    if (!latitudeColumn || !longitudeColumn) {
+        mapRecordCount.textContent = "0";
+        samplingMapStatus.textContent =
+            "Select both latitude and longitude columns.";
+        return;
+    }
+
+    const validRows = uploadedDataset.filter(row => {
+        const latitude = Number(row[latitudeColumn]);
+        const longitude = Number(row[longitudeColumn]);
+
+        const validCoordinates =
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            latitude >= -90 &&
+            latitude <= 90 &&
+            longitude >= -180 &&
+            longitude <= 180;
+
+        const matchesCategory =
+            !categoryColumn ||
+            !categoryValue ||
+            String(row[categoryColumn] ?? "").trim() === categoryValue;
+
+        return validCoordinates && matchesCategory;
+    });
+
+    validRows.forEach(row => {
+        const latitude = Number(row[latitudeColumn]);
+        const longitude = Number(row[longitudeColumn]);
+
+        const marker = L.marker([latitude, longitude]).addTo(samplingMap);
+
+        const details = Object.entries(row)
+            .map(([key, value]) =>
+                "<strong>" + escapeHTML(key) + ":</strong> " +
+                escapeHTML(String(value ?? "")) 
+            )
+            .join("<br>");
+
+        marker.bindPopup(details);
+
+        samplingMarkers.push(marker);
+    });
+
+}
+
+
+/* =========================================
+   MOLECULAR BIOLOGY AND OMICS VISUALIZATIONS
+========================================= */
+
+// 86. Log2 Fold Change Plot
+addScript(
+    86,
+    "Log2 Fold Change Plot",
+    "Visualize positive and negative log2 fold changes for genes or other biological features.",
+    "viz_omics",
+    [
+        { key: "gene", label: "Gene or feature ID column", value: "Gene" },
+        { key: "effect", label: "Log2 fold-change column", value: "log2FoldChange" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(ggrepel)\n\n" +
+        "plot_data <- data.frame(\n" +
+        "  Gene = data[[" + rString(v.gene) + "]],\n" +
+        "  log2FC = as.numeric(data[[" + rString(v.effect) + "]])\n" +
+        ") |>\n" +
+        "  na.omit()\n\n" +
+        "ggplot(plot_data, aes(x = reorder(Gene, log2FC), y = log2FC)) +\n" +
+        "  geom_col(aes(fill = log2FC > 0)) +\n" +
+        "  geom_hline(yintercept = 0, linetype = 'dashed') +\n" +
+        "  coord_flip() +\n" +
+        "  labs(title = 'Log2 Fold Change',\n" +
+        "       x = 'Gene', y = 'Log2 Fold Change', fill = 'Direction') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+// 87. MA Plot
+addScript(
+    87,
+    "MA Plot",
+    "Show log2 fold change against mean normalized expression, highlighting statistically significant features.",
+    "viz_omics",
+    [
+        { key: "baseMean", label: "Mean expression column", value: "baseMean" },
+        { key: "effect", label: "Log2 fold-change column", value: "log2FoldChange" },
+        { key: "padj", label: "Adjusted p-value column", value: "padj" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "plot_data <- data.frame(\n" +
+        "  MeanExpression = as.numeric(data[[" + rString(v.baseMean) + "]]),\n" +
+        "  log2FC = as.numeric(data[[" + rString(v.effect) + "]]),\n" +
+        "  padj = as.numeric(data[[" + rString(v.padj) + "]])\n" +
+        ") |>\n" +
+        "  na.omit()\n\n" +
+        "plot_data$Significance <- ifelse(\n" +
+        "  plot_data$padj < 0.05, 'Significant', 'Not significant'\n" +
+        ")\n\n" +
+        "ggplot(plot_data, aes(x = MeanExpression, y = log2FC,\n" +
+        "                      color = Significance)) +\n" +
+        "  geom_point(alpha = 0.7) +\n" +
+        "  geom_hline(yintercept = 0, linetype = 'dashed') +\n" +
+        "  scale_x_log10() +\n" +
+        "  labs(title = 'MA Plot',\n" +
+        "       x = 'Mean Expression', y = 'Log2 Fold Change') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+// 88. GO Enrichment Bubble Plot
+addScript(
+    88,
+    "GO Enrichment Bubble Plot",
+    "Display enriched Gene Ontology terms by significance, gene count, and enrichment category.",
+    "viz_omics",
+    [
+        { key: "termsFile", label: "GO enrichment results CSV file", value: "GO_results.csv" },
+        { key: "genesFile", label: "Gene log2FC results CSV file", value: "gene_results.csv" }
+    ],
+    v => (
+        "library(GOplot)\n\n" +
+        "# GO file must contain: category, ID, term, adj_pval, genes\n" +
+        "# Gene file must contain: ID, logFC\n\n" +
+        "terms <- read.csv(" + rString(v.termsFile) + ", stringsAsFactors = FALSE)\n" +
+        "genes <- read.csv(" + rString(v.genesFile) + ", stringsAsFactors = FALSE)\n\n" +
+        "names(terms) <- tolower(names(terms))\n" +
+        "names(genes) <- tolower(names(genes))\n\n" +
+        "circ <- circle_dat(terms, genes)\n\n" +
+        "GOBubble(circ,\n" +
+        "         display = 'multiple',\n" +
+        "         ID = FALSE,\n" +
+        "         table.legend = FALSE)"
+    ),
+    ["GOplot"]
+);
+
+// 89. GO Enrichment Circular Plot
+addScript(
+    89,
+    "GO Enrichment Circular Plot",
+    "Create a circular visualization connecting enriched GO terms with gene log2 fold changes.",
+    "viz_omics",
+    [
+        { key: "termsFile", label: "GO enrichment results CSV file", value: "GO_results.csv" },
+        { key: "genesFile", label: "Gene log2FC results CSV file", value: "gene_results.csv" }
+    ],
+    v => (
+        "library(GOplot)\n\n" +
+        "# GO file must contain: category, ID, term, adj_pval, genes\n" +
+        "# Gene file must contain: ID, logFC\n\n" +
+        "terms <- read.csv(" + rString(v.termsFile) + ", stringsAsFactors = FALSE)\n" +
+        "genes <- read.csv(" + rString(v.genesFile) + ", stringsAsFactors = FALSE)\n\n" +
+        "names(terms) <- tolower(names(terms))\n" +
+        "names(genes) <- tolower(names(genes))\n\n" +
+        "circ <- circle_dat(terms, genes)\n\n" +
+        "GOCircle(circ, nsub = 10)"
+    ),
+    ["GOplot"]
+);
+
+// 90. GO Chord Diagram
+addScript(
+    90,
+    "GO Chord Diagram",
+    "Show relationships between genes and enriched biological processes using a circular chord diagram.",
+    "viz_omics",
+    [
+        { key: "termsFile", label: "GO enrichment results CSV file", value: "GO_results.csv" },
+        { key: "genesFile", label: "Gene log2FC results CSV file", value: "gene_results.csv" }
+    ],
+    v => (
+        "library(GOplot)\n\n" +
+        "# GO file must contain: category, ID, term, adj_pval, genes\n" +
+        "# Gene file must contain: ID, logFC\n\n" +
+        "terms <- read.csv(" + rString(v.termsFile) + ", stringsAsFactors = FALSE)\n" +
+        "genes <- read.csv(" + rString(v.genesFile) + ", stringsAsFactors = FALSE)\n\n" +
+        "names(terms) <- tolower(names(terms))\n" +
+        "names(genes) <- tolower(names(genes))\n\n" +
+        "circ <- circle_dat(terms, genes)\n" +
+        "chord <- chord_dat(\n" +
+        "  circ,\n" +
+        "  genes = genes[, c('id', 'logfc')],\n" +
+        "  process = unique(circ$term)\n" +
+        ")\n\n" +
+        "GOChord(chord,\n" +
+        "        gene.order = 'logFC',\n" +
+        "        limit = c(0, 5))"
+    ),
+    ["GOplot"]
+);
+
+// 91. GO Enrichment Bar Plot
+addScript(
+    91,
+    "GO Enrichment Bar Plot",
+    "Rank enriched Gene Ontology terms according to their enrichment scores.",
+    "viz_omics",
+    [
+        { key: "termsFile", label: "GO enrichment results CSV file", value: "GO_results.csv" },
+        { key: "genesFile", label: "Gene log2FC results CSV file", value: "gene_results.csv" }
+    ],
+    v => (
+        "library(GOplot)\n\n" +
+        "# GO file must contain: category, ID, term, adj_pval, genes\n" +
+        "# Gene file must contain: ID, logFC\n\n" +
+        "terms <- read.csv(" + rString(v.termsFile) + ", stringsAsFactors = FALSE)\n" +
+        "genes <- read.csv(" + rString(v.genesFile) + ", stringsAsFactors = FALSE)\n\n" +
+        "names(terms) <- tolower(names(terms))\n" +
+        "names(genes) <- tolower(names(genes))\n\n" +
+        "circ <- circle_dat(terms, genes)\n\n" +
+        "GOBar(circ, display = 'multiple')"
+    ),
+    ["GOplot"]
+);
+
+// Refresh the script list so the new visualizations appear.
+renderScripts();
+
+console.log("Molecular Biology and Omics visualizations added.");
+
+
+/* =========================================================
+   AGROCODE - PROTEOMICS AND RBPome ANALYSIS
+   Added as a repository category using the existing generator.
+   ========================================================= */
+
+addScript(
+    92,
+    "RBP Identification with limma",
+    "Compare CL and NoCL protein intensities using log2 fold change, moderated t-tests, and Benjamini-Hochberg correction.",
+    "proteomics",
+    [
+        { key: "protein_id", label: "Protein ID column", value: "Protein" },
+        { key: "sample_columns", label: "Sample intensity columns (comma-separated, in group order)", value: "NoCL_1,NoCL_2,CL_1,CL_2" },
+        { key: "sample_groups", label: "Sample groups (comma-separated, same order)", value: "NoCL,NoCL,CL,CL" },
+        { key: "control_group", label: "Control group", value: "NoCL" },
+        { key: "treatment_group", label: "Enriched group", value: "CL" },
+        { key: "log_transform", label: "Are intensities already log2 transformed? (yes/no)", value: "no" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(limma)\n" +
+        "library(dplyr)\n\n" +
+        "# Enter sample columns in the same order as the group labels.\n" +
+        "sample_cols <- trimws(strsplit(" + rString(v.sample_columns) + ", ',')[[1]])\n" +
+        "group_labels <- trimws(strsplit(" + rString(v.sample_groups) + ", ',')[[1]])\n" +
+        "stopifnot(length(sample_cols) == length(group_labels))\n" +
+        "stopifnot(all(sample_cols %in% names(data)))\n\n" +
+        "protein_ids <- data[[" + rString(v.protein_id) + "]]\n" +
+        "intensity <- as.data.frame(data[, sample_cols, drop = FALSE])\n" +
+        "intensity[] <- lapply(intensity, as.numeric)\n" +
+        "intensity <- as.matrix(intensity)\n" +
+        "rownames(intensity) <- make.unique(as.character(protein_ids))\n" +
+        "if (tolower(" + rString(v.log_transform) + ") != 'yes') {\n" +
+        "  intensity <- log2(intensity + 1)\n" +
+        "}\n\n" +
+        "group <- factor(group_labels, levels = c(" + rString(v.control_group) + ", " + rString(v.treatment_group) + "))\n" +
+        "design <- model.matrix(~ 0 + group)\n" +
+        "colnames(design) <- make.names(levels(group))\n" +
+        "fit <- lmFit(intensity, design)\n" +
+        "contrast <- makeContrasts(" + rName(v.treatment_group) + "-" + rName(v.control_group) + ", levels = design)\n" +
+        "fit2 <- eBayes(contrasts.fit(fit, contrast))\n\n" +
+        "rbp_results <- topTable(fit2, number = Inf, adjust.method = 'BH', sort.by = 'P')\n" +
+        "rbp_results$Protein <- rownames(rbp_results)\n" +
+        "rbp_results$Significant <- rbp_results$adj.P.Val < 0.05\n" +
+        "rbp_results$Direction <- ifelse(rbp_results$logFC > 0, 'Enriched in " + String(v.treatment_group).replace(/'/g, '') + "', 'Enriched in " + String(v.control_group).replace(/'/g, '') + "')\n\n" +
+        "write.csv(rbp_results, 'RBP_limma_results.csv', row.names = FALSE)\n" +
+        "head(rbp_results)"
+    ),
+    ["limma", "dplyr"]
+);
+
+addScript(
+    93,
+    "Fold Change and Presence/Absence Screening",
+    "Calculate average group intensities, log2 fold change, and proteins detected in one group but not the other.",
+    "proteomics",
+    [
+        { key: "protein_id", label: "Protein ID column", value: "Protein" },
+        { key: "control_columns", label: "Control intensity columns (comma-separated)", value: "NoCL_1,NoCL_2" },
+        { key: "treatment_columns", label: "CL intensity columns (comma-separated)", value: "CL_1,CL_2" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "control_cols <- trimws(strsplit(" + rString(v.control_columns) + ", ',')[[1]])\n" +
+        "treatment_cols <- trimws(strsplit(" + rString(v.treatment_columns) + ", ',')[[1]])\n" +
+        "required_cols <- c(" + rString(v.protein_id) + ", control_cols, treatment_cols)\n" +
+        "stopifnot(all(required_cols %in% names(data)))\n\n" +
+        "control_mat <- as.data.frame(data[, control_cols, drop = FALSE])\n" +
+        "treatment_mat <- as.data.frame(data[, treatment_cols, drop = FALSE])\n" +
+        "control_mat[] <- lapply(control_mat, as.numeric)\n" +
+        "treatment_mat[] <- lapply(treatment_mat, as.numeric)\n\n" +
+        "screen <- data.frame(\n" +
+        "  Protein = data[[" + rString(v.protein_id) + "]],\n" +
+        "  Mean_NoCL = rowMeans(control_mat, na.rm = TRUE),\n" +
+        "  Mean_CL = rowMeans(treatment_mat, na.rm = TRUE)\n" +
+        ")\n" +
+        "screen$Mean_NoCL[is.nan(screen$Mean_NoCL)] <- NA\n" +
+        "screen$Mean_CL[is.nan(screen$Mean_CL)] <- NA\n" +
+        "screen$log2FC <- log2((screen$Mean_CL + 1) / (screen$Mean_NoCL + 1))\n" +
+        "screen$Detected_NoCL <- !is.na(screen$Mean_NoCL) & screen$Mean_NoCL > 0\n" +
+        "screen$Detected_CL <- !is.na(screen$Mean_CL) & screen$Mean_CL > 0\n" +
+        "screen$Detection_pattern <- ifelse(\n" +
+        "  screen$Detected_CL & !screen$Detected_NoCL, 'CL only',\n" +
+        "  ifelse(screen$Detected_NoCL & !screen$Detected_CL, 'NoCL only', 'Detected in both/neither')\n" +
+        ")\n\n" +
+        "write.csv(screen, 'RBP_fold_change_presence_absence.csv', row.names = FALSE)\n" +
+        "head(screen)"
+    ),
+    []
+);
+
+addScript(
+    94,
+    "RBPome Volcano Plot",
+    "Visualize protein log2 fold changes against adjusted p-values from a limma results table.",
+    "proteomics",
+    [
+        { key: "log2fc", label: "Log2 fold-change column", value: "logFC" },
+        { key: "padj", label: "Adjusted p-value column", value: "adj.P.Val" },
+        { key: "protein_id", label: "Protein ID column", value: "Protein" },
+        { key: "cutoff", label: "Adjusted p-value cutoff", value: "0.05" },
+        { key: "fc_cutoff", label: "Absolute log2 fold-change cutoff", value: "1" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n\n" +
+        "plot_data <- data.frame(\n" +
+        "  Protein = data[[" + rString(v.protein_id) + "]],\n" +
+        "  log2FC = as.numeric(data[[" + rString(v.log2fc) + "]]),\n" +
+        "  padj = as.numeric(data[[" + rString(v.padj) + "]])\n" +
+        ") |>\n" +
+        "  na.omit()\n\n" +
+        "plot_data$Status <- ifelse(\n" +
+        "  plot_data$padj < " + Number(v.cutoff || 0.05) + " & abs(plot_data$log2FC) >= " + Number(v.fc_cutoff || 1) + ",\n" +
+        "  ifelse(plot_data$log2FC > 0, 'Enriched in CL', 'Enriched in NoCL'),\n" +
+        "  'Not significant'\n" +
+        ")\n\n" +
+        "ggplot(plot_data, aes(log2FC, -log10(pmax(padj, .Machine$double.xmin)), color = Status)) +\n" +
+        "  geom_point(alpha = 0.75, size = 1.8) +\n" +
+        "  geom_vline(xintercept = c(-" + Number(v.fc_cutoff || 1) + ", " + Number(v.fc_cutoff || 1) + "), linetype = 'dashed') +\n" +
+        "  geom_hline(yintercept = -log10(" + Number(v.cutoff || 0.05) + "), linetype = 'dashed') +\n" +
+        "  labs(title = 'RBPome: CL vs NoCL', x = 'Log2 fold change', y = '-Log10 adjusted p-value', color = 'Group') +\n" +
+        "  theme_minimal()"
+    ),
+    ["ggplot2"]
+);
+
+addScript(
+    95,
+    "Western Blot Densitometry Analysis",
+    "Summarize and compare quantified band intensities across experimental groups. This analyzes measured values; it does not perform the blot experiment.",
+    "proteomics",
+    [
+        { key: "band_intensity", label: "Band intensity column", value: "Band_Intensity" },
+        { key: "group", label: "Experimental group column", value: "Group" },
+        { key: "target", label: "Target protein (optional label)", value: "Target protein" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(ggplot2)\n" +
+        "library(dplyr)\n\n" +
+        "blot_data <- data %>%\n" +
+        "  mutate(\n" +
+        "    Intensity = as.numeric(.data[[" + rString(v.band_intensity) + "]]),\n" +
+        "    Group = as.factor(.data[[" + rString(v.group) + "]])\n" +
+        "  ) %>%\n" +
+        "  filter(!is.na(Intensity), !is.na(Group))\n\n" +
+        "summary_table <- blot_data %>%\n" +
+        "  group_by(Group) %>%\n" +
+        "  summarise(n = n(), Mean = mean(Intensity), SD = sd(Intensity), .groups = 'drop')\n" +
+        "print(summary_table)\n\n" +
+        "ggplot(blot_data, aes(Group, Intensity, fill = Group)) +\n" +
+        "  geom_boxplot(alpha = 0.6, outlier.shape = NA) +\n" +
+        "  geom_jitter(width = 0.12, size = 2) +\n" +
+        "  labs(title = " + rString("Western Blot Densitometry: " + v.target) + ", x = 'Experimental group', y = 'Band intensity') +\n" +
+        "  theme_minimal() + theme(legend.position = 'none')"
+    ),
+    ["ggplot2", "dplyr"]
+);
+
+addScript(
+    96,
+    "GO Enrichment Analysis",
+    "Run Gene Ontology enrichment from a protein or gene identifier list using clusterProfiler and a matching organism annotation database.",
+    "proteomics",
+    [
+        { key: "gene_id", label: "Gene/protein identifier column", value: "GeneID" },
+        { key: "orgdb", label: "Organism annotation package (must match your species)", value: "org.At.tair.db" },
+        { key: "keytype", label: "Identifier type in OrgDb", value: "TAIR" },
+        { key: "ontology", label: "GO category: BP, MF, or CC", value: "BP" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(clusterProfiler)\n" +
+        "library(" + v.orgdb + ")\n" +
+        "library(enrichplot)\n\n" +
+        "# IMPORTANT: Replace the OrgDb package and key type to match your organism and identifiers.\n" +
+        "gene_ids <- unique(na.omit(as.character(data[[" + rString(v.gene_id) + "]])))\n" +
+        "ego <- enrichGO(\n" +
+        "  gene = gene_ids,\n" +
+        "  OrgDb = " + v.orgdb + ",\n" +
+        "  keyType = " + rString(v.keytype) + ",\n" +
+        "  ont = " + rString(v.ontology) + ",\n" +
+        "  pAdjustMethod = 'BH',\n" +
+        "  pvalueCutoff = 0.05,\n" +
+        "  qvalueCutoff = 0.05,\n" +
+        "  readable = TRUE\n" +
+        ")\n" +
+        "write.csv(as.data.frame(ego), 'GO_enrichment_results.csv', row.names = FALSE)\n" +
+        "dotplot(ego, showCategory = 20)"
+    ),
+    ["clusterProfiler", "enrichplot"]
+);
+
+addScript(
+    97,
+    "Protein Localization Summary",
+    "Summarize annotated protein locations and visualize their distribution.",
+    "proteomics",
+    [
+        { key: "protein_id", label: "Protein ID column", value: "Protein" },
+        { key: "location", label: "Subcellular localization column", value: "Localization" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(dplyr)\n" +
+        "library(ggplot2)\n\n" +
+        "localization_summary <- data %>%\n" +
+        "  filter(!is.na(.data[[" + rString(v.location) + "]]), .data[[" + rString(v.location) + "]] != '') %>%\n" +
+        "  count(Localization = .data[[" + rString(v.location) + "]], name = 'Protein_count') %>%\n" +
+        "  arrange(desc(Protein_count))\n\n" +
+        "print(localization_summary)\n" +
+        "ggplot(localization_summary, aes(x = reorder(Localization, Protein_count), y = Protein_count)) +\n" +
+        "  geom_col(fill = '#4f8b61') + coord_flip() +\n" +
+        "  labs(title = 'RBP Subcellular Localization', x = 'Localization', y = 'Number of proteins') +\n" +
+        "  theme_minimal()"
+    ),
+    ["dplyr", "ggplot2"]
+);
+
+addScript(
+    98,
+    "Pfam Protein Domain Summary",
+    "Summarize Pfam domain annotations and visualize the most frequent protein domains.",
+    "proteomics",
+    [
+        { key: "protein_id", label: "Protein ID column", value: "Protein" },
+        { key: "domain", label: "Pfam domain ID or name column", value: "Pfam_Domain" }
+    ],
+    v => (
+        "{{import}}\n" +
+        "library(dplyr)\n" +
+        "library(ggplot2)\n\n" +
+        "domain_summary <- data %>%\n" +
+        "  filter(!is.na(.data[[" + rString(v.domain) + "]]), .data[[" + rString(v.domain) + "]] != '') %>%\n" +
+        "  count(Domain = .data[[" + rString(v.domain) + "]], name = 'Protein_count', sort = TRUE)\n\n" +
+        "print(domain_summary)\n" +
+        "ggplot(head(domain_summary, 20), aes(x = reorder(Domain, Protein_count), y = Protein_count)) +\n" +
+        "  geom_col(fill = '#397b91') + coord_flip() +\n" +
+        "  labs(title = 'Most Frequent Pfam Domains', x = 'Pfam domain', y = 'Number of proteins') +\n" +
+        "  theme_minimal()"
+    ),
+    ["dplyr", "ggplot2"]
+);
+
+addScript(
+    99,
+    "RBPome Venn Diagram",
+    "Compare protein lists from your study and previous RBPome studies to identify shared and study-specific proteins.",
+    "proteomics",
+    [
+        { key: "list1", label: "First protein-list CSV filename", value: "study_RBPs.csv" },
+        { key: "list2", label: "Second protein-list CSV filename", value: "previous_RBPs.csv" },
+        { key: "id_column", label: "Protein ID column name in both files", value: "Protein" },
+        { key: "name1", label: "First study label", value: "Current study" },
+        { key: "name2", label: "Second study label", value: "Previous study" }
+    ],
+    v => (
+        "library(ggVennDiagram)\n\n" +
+        "study1 <- read.csv(" + rString(v.list1) + ", stringsAsFactors = FALSE)\n" +
+        "study2 <- read.csv(" + rString(v.list2) + ", stringsAsFactors = FALSE)\n\n" +
+        "proteins1 <- unique(na.omit(as.character(study1[[" + rString(v.id_column) + "]])))\n" +
+        "proteins2 <- unique(na.omit(as.character(study2[[" + rString(v.id_column) + "]])))\n" +
+        "protein_sets <- list(\n" +
+        "  " + rString(v.name1) + " = proteins1,\n" +
+        "  " + rString(v.name2) + " = proteins2\n" +
+        ")\n\n" +
+        "shared_proteins <- intersect(proteins1, proteins2)\n" +
+        "unique_current <- setdiff(proteins1, proteins2)\n" +
+        "unique_previous <- setdiff(proteins2, proteins1)\n" +
+        "write.csv(data.frame(Protein = shared_proteins), 'Shared_RBPs.csv', row.names = FALSE)\n" +
+        "write.csv(data.frame(Protein = unique_current), 'Unique_current_RBPs.csv', row.names = FALSE)\n" +
+        "write.csv(data.frame(Protein = unique_previous), 'Unique_previous_RBPs.csv', row.names = FALSE)\n\n" +
+        "ggVennDiagram(protein_sets, label_alpha = 0) +\n" +
+        "  scale_fill_gradient(low = 'white', high = '#3f8051') +\n" +
+        "  labs(title = 'Comparison of RBPome Studies') + theme_void()"
+    ),
+    ["ggVennDiagram"]
+);
+
+// Refresh the repository after adding the new scripts.
+renderScripts();
+console.log("Proteomics and RBPome analysis scripts added.");
+
+
+
+/* ==========================================
+   AGROCODE - TWO-SCREEN LANDING NAVIGATION
+========================================== */
+
+(function initializeTwoScreenNavigation() {
+    const exploreButton = document.querySelector(".hero .main-btn");
+    const navLinks = document.querySelectorAll(".navbar nav a");
+
+    function showMainScreen(targetId = "repository") {
+        document.body.classList.add("content-view");
+
+        requestAnimationFrame(() => {
+            const target = document.getElementById(targetId);
+            if (target) {
+                target.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start"
+                });
+            }
+        });
+    }
+
+    function showLandingScreen() {
+        document.body.classList.remove("content-view");
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+        });
+    }
+
+    if (exploreButton) {
+        exploreButton.addEventListener("click", function (event) {
+            event.preventDefault();
+            showMainScreen("repository");
+        });
+    }
+
+    navLinks.forEach(link => {
+        link.addEventListener("click", function (event) {
+            const href = this.getAttribute("href");
+
+            if (!href || !href.startsWith("#")) return;
+
+            event.preventDefault();
+
+            if (href === "#home") {
+                showLandingScreen();
+                return;
+            }
+
+            showMainScreen(href.slice(1));
+        });
+    });
+
+    // Start at the landing screen on every fresh page load.
+    document.body.classList.remove("content-view");
+})();
+
+

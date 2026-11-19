@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#173e2b">
+
+    <title>AgroCode | R Code Repository</title>
+
+    <link rel="stylesheet" href="style.css">
+
+
+    <!-- R syntax highlighting -->
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/themes/prism-tomorrow.min.css">
+
+    <!-- CSV reader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <!-- Excel reader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <!-- Code highlighting -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/components/prism-r.min.js"></script>
+
+</head>
+
+<body>
+
+<header class="navbar">
+    <a href="#home" class="logo agro-logo">Ag<span class="r-symbol">R</span>oCode</a>
+
+    <nav>
+        <a href="#home">Home</a>
+        <a href="#repository">Repository</a>
+        <a href="#examples">Datasets</a>
+        <a href="#guide">Statistical Guide</a>
+    </nav>
+</header>
+
+<section class="hero" id="home">
+    <div class="hero-content">
+        <span class="hero-label">AGROBIO • CRRDC • CLSU</span>
+
+        <h1>Your R Code Library<br>for Research and Analysis.</h1>
+
+<p>
+    Explore reusable R scripts, research datasets, and statistical tools
+    to support agricultural research and data-driven discoveries.
+</p>
+
+        <a href="#repository" class="main-btn">
+            Explore Repository <span>→</span>
+        </a>
+    </div>
+</section>
+
+<main id="repository">
+
+    <section class="section-heading">
+        <span class="eyebrow">CODE LIBRARY</span>
+        <h2>R Code Repository</h2>
+        <p>Find, customize, and generate reusable R scripts.</p>
+    </section>
+
+    <div class="repository-layout">
+
+        <aside class="sidebar">
+            <h3>Categories</h3>
+
+            <button class="category" data-category="all">
+                All Scripts
+            </button>
+
+            <button class="category" data-category="package-library">
+                R Package Library
+            </button>
+
+            <button class="category active" data-category="import">
+                Data Import
+            </button>
+
+            <button class="category" data-category="cleaning">
+                Data Cleaning
+            </button>
+
+            <button class="category" data-category="descriptive">
+                Descriptive Statistics
+            </button>
+
+            <button class="category" data-category="visualization">
+                Visualization
+            </button>
+
+            <button class="category" data-category="testing">
+                Statistical Tests
+            </button>
+
+            <button class="category" data-category="agriculture">
+                Agricultural Research
+            </button>
+
+            <button class="category" data-category="proteomics">
+                Proteomics &amp; RBPome Analysis
+            </button>
+
+            <div class="sidebar-divider"></div>
+
+            <button class="category" id="favoritesBtn">
+                ★ My Favorites
+            </button>
+        </aside>
+
+        <section class="content">
+
+            <div class="search-area">
+                <span>⌕</span>
+                <input
+                    type="search"
+                    id="searchInput"
+                    placeholder="Search scripts, keywords, or methods..."
+                >
+            </div>
+
+            <section class="package-library-view" id="packageLibraryView" hidden></section>
+
+            <div class="script-list" id="scriptList"></div>
+
+            <section class="editor" id="editor">
+
+                <div class="editor-heading">
+                    <div>
+                        <span class="eyebrow">SCRIPT CUSTOMIZER</span>
+                        <h2 id="scriptTitle">Select an R script</h2>
+                        <p id="scriptDescription">
+                            Choose a script from the repository.
+                        </p>
+                    </div>
+
+                    <button id="favoriteBtn" class="favorite-btn" disabled>
+                        ☆ Favorite
+                    </button>
+                </div>
+
+                <div class="upload-panel">
+
+                    <div class="upload-info">
+                        <div class="upload-icon">↑</div>
+
+                        <div>
+                            <h3>Upload your dataset</h3>
+                            <p>
+                                Upload a CSV or Excel file to automatically
+                                detect its column names.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="upload-actions">
+    <label for="datasetFile" class="upload-btn">
+        Choose Dataset
+    </label>
+
+    <button
+        type="button"
+        id="resetDatasetBtn"
+        class="reset-upload-btn"
+    >
+        Reset Dataset
+    </button>
+</div>
+
+<input
+    type="file"
+    id="datasetFile"
+    accept=".csv,.xlsx,.xls"
+    hidden
+>
+
+                    <p id="fileStatus" class="file-status">
+                        No dataset uploaded.
+                    </p>
+
+                    <div id="datasetInfo" class="dataset-info"></div>
+
+                </div>
+
+                <div class="customizer">
+                    <h3>Customize your script</h3>
+                    <p>
+                        Enter your dataset details or select detected
+                        variables from your uploaded file.
+                    </p>
+
+                    <div id="customization" class="customization-grid">
+                        <p class="empty-message">Select a script to begin.</p>
+                    </div>
+                </div>
+
+                <div class="code-section">
+
+                    <div class="code-heading">
+                        <div>
+                            <h3>Generated R Code</h3>
+                            <p>Your customized R script.</p>
+                        </div>
+
+                        <span class="language-label">R</span>
+                    </div>
+
+                    <pre><code id="codePreview" class="language-r"># Your R code will appear here.</code></pre>
+
+                    <div class="actions">
+                        <button id="copyBtn" disabled>Copy Code</button>
+                        <button id="downloadBtn" class="secondary-btn" disabled>
+                            Download .R
+                        </button>
+                    </div>
+
+                    <p id="actionStatus" class="action-status" aria-live="polite"></p>
+
+                </div>
+
+                <div class="explanation">
+                    <span class="eyebrow">LEARN THE CODE</span>
+                    <h3>Understanding the Code</h3>
+
+                    <div id="codeExplanation">
+                        <p class="empty-message">
+                            Select a script to see its explanation.
+                        </p>
+                    </div>
+                </div>
+
+            </section>
+        </section>
+    </div>
+</main>
+
+<section class="examples-section" id="examples">
+
+    <div class="section-heading">
+        <span class="eyebrow">PRACTICE DATA</span>
+        <h2>Example Datasets</h2>
+        <p>
+            Download sample datasets and practice using the available R scripts.
+        </p>
+    </div>
+
+    <div class="example-grid" id="exampleDatasets"></div>
+
+</section>
+
+<section class="guide-section" id="guide">
+
+    <div id="methodGuide"></div>
+
+</section>
+
+<footer id="about">
+    <a href="#home" class="logo footer-logo agro-logo">Ag<span class="r-symbol">R</span>oCode</a>
+
+    <p>A reusable R code repository for research and statistical analysis.</p>
+
+    <p class="footer-subtitle">
+        Agrobiotechnology • CRRDC • Central Luzon State University
+    </p>
+
+    <p class="copyright">
+        © 2026 AgroCode. Developed as an OJT project by Santos.
+    </p>
+</footer>
+
+<script src="script.js"></script>
+
+</body>
+</html>
