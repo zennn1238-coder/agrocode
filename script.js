@@ -2996,6 +2996,8 @@ function buildSyntheticFigureCode(script) {
     const t = title.toLowerCase();
     const category = String(script.category || "");
     const header = `# SYNTHETIC DEMONSTRATION DATA ONLY
+
+    
 # Fixed, explicitly listed values for practicing the selected visualization.
 # They are NOT real research measurements or findings.
 
@@ -3005,6 +3007,120 @@ if (!requireNamespace("ggplot2", quietly = TRUE)) {
 library(ggplot2)
 
 `;
+
+    // Dedicated fixed-data branches added during repository-wide repair.
+    // These are intentionally title-specific and return their own plot types.
+    if (/empirical cumulative distribution/.test(t)) return header + `demo_data <- data.frame(Value=c(8,9,9,10,11,12,12,13,14,15,16,17,18,19,20,21,22,23,24,25))
+ ggplot(demo_data,aes(Value))+stat_ecdf(geom="step",linewidth=1)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},x="Value",y="Cumulative probability")+theme_minimal()
+`;
+    if (/ridgeline/.test(t)) return header + `if(!requireNamespace("ggridges",quietly=TRUE)) install.packages("ggridges")
+demo_data <- data.frame(Group=factor(rep(c("Control","Treatment A","Treatment B"),each=12)),Value=c(10,11,12,13,14,15,16,17,18,19,20,21,13,14,15,16,17,18,19,20,21,22,23,24,15,16,17,18,19,20,21,22,23,24,25,26))
+ggplot(demo_data,aes(Value,Group,fill=Group))+ggridges::geom_density_ridges(alpha=.7)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},x="Value",y="Group")+theme_minimal()
+`;
+    if (/cook.?s distance/.test(t)) return header + `demo_data <- data.frame(x=c(1,2,3,4,5,6,7,8,9,10),y=c(2,4,5,7,8,9,11,12,13,30))
+fit <- lm(y~x,data=demo_data)
+plot(cooks.distance(fit),type="h",main=${JSON.stringify(title+' — Synthetic Demonstration')},ylab="Cook's distance",xlab="Observation")
+`;
+    if (/scale.?location/.test(t)) return header + `demo_data <- data.frame(x=c(1,2,3,4,5,6,7,8,9,10),y=c(2,3,5,6,8,9,10,12,13,15))
+fit <- lm(y~x,data=demo_data)
+plot(fitted(fit),sqrt(abs(scale(residuals(fit)))),main=${JSON.stringify(title+' — Synthetic Demonstration')},xlab="Fitted values",ylab="Sqrt standardized residuals")
+`;
+    if (/genotype by environment heatmap/.test(t)) return header + `demo_data <- expand.grid(Genotype=paste0("G",1:5),Environment=paste0("E",1:4))
+demo_data$Yield <- c(42,45,48,51,44,47,50,53,46,49,52,55,40,43,46,49,48,51,54,57)
+if(!requireNamespace("tidyr",quietly=TRUE)) install.packages("tidyr")
+mat <- xtabs(Yield~Genotype+Environment,data=demo_data)
+heatmap(mat,Rowv=NA,Colv=NA,scale="none",main=${JSON.stringify(title+' — Synthetic Demonstration')})
+`;
+    if (/individuals control chart/.test(t)) return header + `demo_data <- data.frame(Sample=1:20,Value=c(10,11,10,12,11,10,9,11,12,10,11,10,12,11,10,13,11,12,10,11))
+center <- mean(demo_data$Value); sdv <- sd(demo_data$Value)
+plot(demo_data$Sample,demo_data$Value,type="b",main=${JSON.stringify(title+' — Synthetic Demonstration')},xlab="Sample",ylab="Value")
+abline(h=center); abline(h=center+c(-3,3)*sdv,lty=2,col="red")
+`;
+    if (/x.?bar and r control chart/.test(t)) return header + `demo_data <- data.frame(Subgroup=rep(1:10,each=5),Value=c(10,11,9,10,11,12,11,13,12,11,10,9,11,10,10,12,13,12,11,12,11,10,12,11,10,13,12,11,12,13,10,11,10,12,11,12,13,11,12,10,11,10,11,12,10,12,11,13,12,11))
+sub <- aggregate(Value~Subgroup,demo_data,mean); ranges <- aggregate(Value~Subgroup,demo_data,function(x)diff(range(x)))
+plot(sub$Subgroup,sub$Value,type="b",main=${JSON.stringify(title+' — Synthetic Demonstration')},ylab="Subgroup mean",xlab="Subgroup"); abline(h=mean(sub$Value),lty=2)
+`;
+    if (/pareto chart/.test(t)) return header + `demo_data <- data.frame(Defect=c("Label","Seal","Crack","Weight","Other"),Count=c(38,25,18,12,7))
+demo_data <- demo_data[order(demo_data$Count,decreasing=TRUE),]; demo_data$CumPct <- cumsum(demo_data$Count)/sum(demo_data$Count)*100
+barplot(demo_data$Count,names.arg=demo_data$Defect,main=${JSON.stringify(title+' — Synthetic Demonstration')},ylab="Count"); lines(seq_len(nrow(demo_data)),demo_data$CumPct,type="b",col="red")
+`;
+    if (/missing data visualization/.test(t)) return header + `demo_data <- data.frame(A=c(1,NA,3,4,NA,6),B=c(NA,2,3,NA,5,6),C=c(1,2,NA,4,5,NA))
+if(!requireNamespace("naniar",quietly=TRUE)) install.packages("naniar")
+naniar::vis_miss(demo_data)
+`;
+    if (/crop yield comparison/.test(t)) return header + `demo_data <- data.frame(Variety=factor(rep(c("V1","V2","V3","V4"),each=5)),Yield=c(32,34,33,35,31,38,39,37,40,38,42,41,43,44,42,35,36,34,37,36))
+ggplot(demo_data,aes(Variety,Yield,fill=Variety))+geom_boxplot()+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},x="Variety",y="Yield")+theme_minimal()
+`;
+    if (/treatment mean with confidence interval/.test(t)) return header + `demo_data <- data.frame(Treatment=factor(rep(c("Control","A","B"),each=5)),Value=c(10,11,12,10,11,14,15,13,14,15,17,18,16,17,18))
+summary_data <- aggregate(Value~Treatment,demo_data,function(x)c(mean=mean(x),se=sd(x)/sqrt(length(x))))
+summary_data <- data.frame(Treatment=summary_data$Treatment,Mean=summary_data$Value[,1],SE=summary_data$Value[,2])
+ggplot(summary_data,aes(Treatment,Mean))+geom_point(size=3)+geom_errorbar(aes(ymin=Mean-1.96*SE,ymax=Mean+1.96*SE),width=.15)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},y="Mean ± 95% CI")+theme_minimal()
+`;
+    if (/germination percentage/.test(t)) return header + `demo_data <- data.frame(Day=1:7,Germinated=c(8,15,23,30,36,40,42),Total=50)
+demo_data$Percent <- demo_data$Germinated/demo_data$Total*100
+ggplot(demo_data,aes(Day,Percent))+geom_line()+geom_point()+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},y="Germination (%)")+theme_minimal()
+`;
+    if (/disease severity progression/.test(t)) return header + `demo_data <- data.frame(Day=rep(c(0,3,6,9,12),3),Treatment=rep(c("Control","A","B"),each=5),Severity=c(0,2,5,8,12,0,3,8,15,22,0,1,3,6,10))
+ggplot(demo_data,aes(Day,Severity,color=Treatment))+geom_line()+geom_point()+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},y="Disease severity (%)")+theme_minimal()
+`;
+    if (/audpc/.test(t)) return header + `demo_data <- data.frame(Day=c(0,3,6,9,12),Severity=c(0,5,12,25,40))
+audpc <- sum(diff(demo_data$Day)*(head(demo_data$Severity,-1)+tail(demo_data$Severity,-1))/2)
+print(demo_data); cat("AUDPC:",audpc,"\n")
+`;
+    if (/dose.?response/.test(t)) return header + `demo_data <- data.frame(Dose=c(0,5,10,20,40,80),Response=c(5,12,22,40,65,82))
+ggplot(demo_data,aes(Dose,Response))+geom_point()+geom_line()+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},x="Dose",y="Response")+theme_minimal()
+`;
+    if (/phenological growth stages/.test(t)) return header + `demo_data <- data.frame(Variety=c("V1","V2","V3","V1","V2","V3"),Stage=c("Flowering","Flowering","Flowering","Maturity","Maturity","Maturity"),Days=c(45,48,46,90,94,92))
+ggplot(demo_data,aes(Variety,Days,fill=Stage))+geom_col(position="dodge")+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},y="Days after planting")+theme_minimal()
+`;
+    if (/environmental trend/.test(t)) return header + `demo_data <- data.frame(Date=as.Date("2026-01-01")+0:11,Temperature=c(24,25,26,25,27,28,29,28,27,26,25,24),Rainfall=c(2,0,4,8,3,1,0,5,7,2,1,3))
+ggplot(demo_data,aes(Date,Temperature))+geom_line()+geom_point()+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},y="Temperature")+theme_minimal()
+`;
+    if (/faceted treatment growth/i.test(t)) {
+  return header + `
+# ============================================================
+# SYNTHETIC DEMONSTRATION DATA ONLY
+# Fixed, explicitly listed values for practicing the selected visualization.
+# They are NOT real research measurements or findings.
+# ============================================================
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2")
+}
+
+library(ggplot2)
+
+demo_data <- expand.grid(
+  Week = 1:6,
+  Treatment = c("Control", "A", "B"),
+  Replicate = 1:3
+)
+
+demo_data$Growth <- c(
+  12,13,11,14,15,14,16,17,16,
+  18,19,18,20,21,20,22,23,22,
+  24,25,24,26,27,26,28,29,28,
+  30,31,30,32,33,32,34,35,34,
+  36,37,36,38,39,38,40,41,40,
+  42,43,42,44,45,44,46,47,46
+)
+
+# Validate the data dimensions
+stopifnot(nrow(demo_data) == length(demo_data$Growth))
+
+ggplot(demo_data, aes(x = Week, y = Growth, color = Treatment)) +
+  geom_line(aes(group = Treatment), linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~ Treatment) +
+  labs(
+    title = "Synthetic Treatment Growth Demonstration",
+    x = "Week",
+    y = "Growth",
+    color = "Treatment"
+  ) +
+  theme_minimal()
+`;
+}
 
     // Dedicated branches for basic distribution and time-series visualizations.
     // These must precede the generic fallback to avoid returning a boxplot for every title.
@@ -3035,118 +3151,46 @@ interaction.plot(demo_data$Fertilizer,demo_data$Variety,demo_data$Yield,fun=mean
 ggplot(demo_data,aes(Week,Measurement))+geom_area(fill="darkseagreen",alpha=0.65)+geom_line(color="darkgreen",linewidth=1)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},subtitle="Fixed example values",x="Week",y="Measurement")+theme_minimal()
 `;
 
-    if (/volcano/.test(t)) return header + `# ============================================================
-# VOLCANO PLOT — FIXED SYNTHETIC DEMONSTRATION
-# 100 FEATURES — NO RANDOM GENERATION
-# ============================================================
+    if (/^gge biplot$/.test(t.trim())) return `# GGE BIPLOT — FIXED SYNTHETIC MULTI-ENVIRONMENT DATA
+# Explicit genotype x environment observations; demonstration only.
 
-library(ggplot2)
+if (!requireNamespace("metan", quietly = TRUE)) install.packages("metan")
+library(metan)
 
+gge_data <- data.frame(
+  Genotype = rep(c("G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"), times = 5),
+  Environment = rep(c("E1", "E2", "E3", "E4", "E5"), each = 8),
+  Yield = c(
+    48, 52, 45, 60, 43, 50, 55, 47,
+    53, 49, 58, 62, 46, 51, 56, 48,
+    40, 46, 44, 55, 42, 48, 50, 45,
+    65, 59, 62, 68, 54, 57, 63, 60,
+    47, 51, 49, 57, 44, 53, 56, 50
+  )
+)
+
+gge_model <- metan::gge(gge_data, env = Environment, gen = Genotype, resp = Yield)
+plot(gge_model)
+`;
+
+    if (/volcano/.test(t)) return header + `# Fixed example differential-expression data (no random generation)
 demo_data <- data.frame(
-  Protein = paste0("Protein_", 1:100),
-
-  logFC = c(
-    -4.0, -3.8, -3.6, -3.4, -3.2,
-    -3.0, -2.8, -2.6, -2.4, -2.2,
-    -2.0, -1.9, -1.8, -1.7, -1.6,
-    -1.5, -1.4, -1.3, -1.2, -1.1,
-    -1.0, -0.9, -0.8, -0.7, -0.6,
-    -0.5, -0.4, -0.3, -0.2, -0.1,
-     0.0,  0.1,  0.2,  0.3,  0.4,
-     0.5,  0.6,  0.7,  0.8,  0.9,
-     1.0,  1.1,  1.2,  1.3,  1.4,
-     1.5,  1.6,  1.7,  1.8,  1.9,
-     2.0,  2.1,  2.2,  2.3,  2.4,
-     2.5,  2.6,  2.7,  2.8,  2.9,
-     3.0,  3.1,  3.2,  3.3,  3.4,
-     3.5,  3.6,  3.7,  3.8,  3.9,
-     4.0, -3.5, -2.7, -1.9, -1.4,
-    -0.8, -0.3,  0.3,  0.8,  1.4,
-     1.9,  2.4,  2.9,  3.4,  3.9,
-    -2.3, -1.6, -1.2, -0.5,  0.5,
-     1.2,  1.6,  2.3,  2.8,  3.5,
-    -3.1, -2.1, -1.3,  1.3,  2.1
-  ),
-
-  adj.P.Val = c(
-    0.000001, 0.000002, 0.000003, 0.000005, 0.000008,
-    0.00001,  0.00002,  0.00003,  0.00005,  0.00008,
-    0.0001,   0.0002,   0.0003,   0.0005,   0.0008,
-    0.001,    0.002,    0.003,    0.005,    0.008,
-    0.01,     0.015,    0.02,     0.025,    0.03,
-    0.04,     0.06,     0.08,     0.10,     0.15,
-    0.20,     0.25,     0.30,     0.35,     0.40,
-    0.45,     0.50,     0.55,     0.60,     0.65,
-    0.70,     0.75,     0.80,     0.85,     0.90,
-    0.95,     0.80,     0.70,     0.60,     0.50,
-    0.40,     0.30,     0.25,     0.20,     0.15,
-    0.10,     0.08,     0.06,     0.04,     0.03,
-    0.02,     0.01,     0.008,    0.005,    0.003,
-    0.002,    0.001,    0.0005,   0.0002,   0.0001,
-    0.00005,  0.00003,  0.00002,  0.00001,  0.000005,
-    0.0001,   0.0005,   0.002,    0.01,     0.03,
-    0.005,    0.0008,   0.0001,   0.00001,  0.000002,
-    0.02,     0.04,     0.001,    0.005,    0.03,
-    0.0005,   0.002,    0.01,     0.00005,  0.0005,
-    0.005,    0.02,     0.0001,   0.001,    0.01
-  )
+  Feature = paste0("Gene_", sprintf("%02d", 1:40)),
+  log2FoldChange = c(-3.8,-3.4,-3.1,-2.8,-2.5,-2.3,-2.1,-1.9,-1.7,-1.5,-1.3,-1.1,-0.9,-0.7,-0.5,-0.3,-0.1,0.1,0.3,0.5,0.7,0.9,1.1,1.3,1.5,1.7,1.9,2.1,2.3,2.5,2.7,2.9,3.1,3.3,3.5,3.7,0.2,-0.4,0.6,-0.8),
+  padj = c(0.00002,0.00008,0.0003,0.001,0.002,0.004,0.006,0.009,0.012,0.018,0.025,0.035,0.08,0.12,0.2,0.35,0.55,0.6,0.45,0.3,0.15,0.08,0.04,0.02,0.008,0.003,0.001,0.0004,0.0001,0.00003,0.00001,0.0002,0.0007,0.002,0.005,0.01,0.7,0.8,0.65,0.9)
 )
+demo_data$Significance <- ifelse(demo_data$padj < 0.05 & abs(demo_data$log2FoldChange) >= 1,
+                                 "Significant", "Not significant")
 
-# Classification
-demo_data$Status <- ifelse(
-  demo_data$adj.P.Val < 0.05 & demo_data$logFC >= 1,
-  "Upregulated",
-  ifelse(
-    demo_data$adj.P.Val < 0.05 & demo_data$logFC <= -1,
-    "Downregulated",
-    "Not significant"
-  )
-)
-
-# Volcano Plot
-ggplot(
-  demo_data,
-  aes(
-    x = logFC,
-    y = -log10(adj.P.Val),
-    color = Status
-  )
-) +
-
-  geom_point(size = 2.5, alpha = 0.85) +
-
-  geom_vline(
-    xintercept = c(-1, 1),
-    linetype = "dashed"
-  ) +
-
-  geom_hline(
-    yintercept = -log10(0.05),
-    linetype = "dashed"
-  ) +
-
-  scale_color_manual(
-    values = c(
-      "Downregulated" = "#3498DB",
-      "Not significant" = "gray70",
-      "Upregulated" = "#E74C3C"
-    )
-  ) +
-
-  labs(
-    title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
-    subtitle = "100 fixed demonstration features",
-    x = "Log2 Fold Change",
-    y = "-Log10 Adjusted P-value",
-    color = "Significance"
-  ) +
-
-  theme_minimal() +
-
-  theme(
-    plot.title = element_text(face = "bold"),
-    legend.position = "right"
-  )
+ggplot(demo_data, aes(log2FoldChange, -log10(padj), color = Significance)) +
+  geom_point(alpha = 0.85, size = 2.2) +
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "grey45") +
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "grey45") +
+  scale_color_manual(values = c("Not significant" = "grey65", "Significant" = "firebrick")) +
+  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+       subtitle = "Fixed example values only; thresholds shown at |log2FC| = 1 and adjusted p = 0.05",
+       x = "Log2 fold change", y = "-Log10 adjusted p-value", color = "Significance") +
+  theme_minimal()
 `;
 
     if (/ma plot/.test(t)) return header + `# Simulated mean expression and fold-change results
@@ -3190,20 +3234,20 @@ if (grepl("bar", tolower(${JSON.stringify(title)}))) {
 }
 `;
 
-    if (/histogram/.test(t) && /density/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(180, mean = 25, sd = 5))
+    if (/histogram/.test(t) && /density/.test(t)) return header + `demo_data <- data.frame(Value = c(12,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60))
 ggplot(demo_data, aes(Value)) +
   geom_histogram(aes(y = after_stat(density)), bins = 18, fill = "darkseagreen", color = "white") +
   geom_density(color = "firebrick", linewidth = 1) +
   labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
   theme_minimal()
 `;
-    if (/histogram/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(120, mean = 25, sd = 5))
+    if (/histogram/.test(t)) return header + `demo_data <- data.frame(Value = c(12,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60))
 ggplot(demo_data, aes(Value)) +
   geom_histogram(bins = 15, fill = "darkseagreen", color = "white") +
   labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Value", y = "Frequency") +
   theme_minimal()
 `;
-    if (/qq|q-q|quantile/.test(t)) return header + `demo_data <- data.frame(Value = rnorm(100, mean = 25, sd = 4))
+    if (/qq|q-q|quantile/.test(t)) return header + `demo_data <- data.frame(Value = c(14,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,30,31,32,33,34))
 ggplot(demo_data, aes(sample = Value)) +
   stat_qq() + stat_qq_line(color = "firebrick") +
   labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
@@ -3306,10 +3350,10 @@ corrplot::corrplot(
 `;
 
     if (/^scatter plot$/.test(t.trim())) return header + `demo_data <- data.frame(
-  Plant_Height = rnorm(70, 25, 4)
+  Plant_Height = c(18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87)
 )
 
-demo_data$Yield <- 1.8 * demo_data$Plant_Height + rnorm(70, 0, 5)
+demo_data$Yield <- 1.8 * demo_data$Plant_Height + c(-3,2,1,-2,4,-1,3,0,2,-4,1,3,-2,0,4,-1,2,-3,1,0,2,-1,3,-2,1,4,-3,2,0,1,2,-1,3,-2,0,1,4,-3,2,1,0,-2,3,1,-1,2,0,3,-2,1,4,-3,2,0,1,-2,3,1,0,-1,2,3,-2,1,0,4,-3,2,1,0)
 
 ggplot(demo_data, aes(Plant_Height, Yield)) +
   geom_point(color = "#347a43", alpha = 0.8) +
@@ -3343,20 +3387,84 @@ ggplot(demo_data, aes(PC1, PC2, color = Group)) + geom_point(size = 2.5) +
   theme_minimal()
 `;
 
-    // Safe general-purpose fallback for any other visualization script.
-    return header + `demo_data <- data.frame(
-  Sample_ID = paste0("Sample_", 1:60),
-  Treatment = factor(rep(c("Control", "Treatment"), each = 30)),
-  Measurement = c(rnorm(30, 10, 2), rnorm(30, 12, 2.2)),
-  Secondary_Measurement = rnorm(60, 5, 1)
+        // ============================================================
+    // GO ENRICHMENT CIRCULAR PLOT — FIXED SYNTHETIC DEMO
+    // ============================================================
+    if (/^go enrichment circular plot$/i.test(t.trim())) return `# SYNTHETIC DEMONSTRATION DATA ONLY
+# Fixed illustrative values. NOT real research findings.
+
+if (!requireNamespace("GOplot", quietly = TRUE)) {
+  install.packages("GOplot")
+}
+library(GOplot)
+
+terms <- data.frame(
+  category = c("BP", "BP", "BP", "BP", "BP"),
+  ID = c("GO:0006952", "GO:0007165", "GO:0009408",
+         "GO:0006412", "GO:0006810"),
+  term = c("Defense Response", "Signal Transduction",
+           "Response to Heat", "Translation",
+           "Transport"),
+  adj_pval = c(0.001, 0.004, 0.008, 0.015, 0.025),
+  genes = c(
+    "Gene1, Gene2, Gene3",
+    "Gene2, Gene4, Gene5",
+    "Gene1, Gene5, Gene6",
+    "Gene3, Gene7, Gene8",
+    "Gene4, Gene6, Gene8"
+  ),
+  stringsAsFactors = FALSE
 )
 
-# A simple, reproducible demonstration figure
-ggplot(demo_data, aes(Treatment, Measurement, fill = Treatment)) +
-  geom_boxplot() +
-  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
-       subtitle = "Simulated values only", x = "Treatment", y = "Measurement") +
-  theme_minimal() + theme(legend.position = "none")
+genes <- data.frame(
+  ID = c("Gene1", "Gene2", "Gene3", "Gene4",
+         "Gene5", "Gene6", "Gene7", "Gene8"),
+  logFC = c(2.1, -1.5, 1.8, -2.2, 1.2, -0.8, 2.5, -1.1)
+)
+
+circ <- circle_dat(terms, genes)
+
+GOCircle(circ, nsub = 5)
+`;
+
+
+       // ============================================================
+    // GO CHORD DIAGRAM — FIXED SYNTHETIC DEMO
+    // ============================================================
+    if (/^go chord diagram$/i.test(t.trim())) return `# SYNTHETIC DEMONSTRATION DATA ONLY
+# Fixed illustrative values. NOT real research findings.
+
+if (!requireNamespace("circlize", quietly = TRUE)) {
+  install.packages("circlize")
+}
+library(circlize)
+
+links <- data.frame(
+  Gene = c(
+    "Gene1", "Gene2", "Gene3", "Gene4",
+    "Gene5", "Gene6", "Gene7", "Gene8",
+    "Gene1", "Gene3", "Gene5", "Gene7",
+    "Gene2", "Gene4", "Gene6", "Gene8"
+  ),
+  GO = c(
+    "Defense", "Defense", "Defense", "Defense",
+    "Signaling", "Signaling", "Signaling", "Signaling",
+    "Stress", "Stress", "Stress", "Stress",
+    "Metabolism", "Metabolism", "Metabolism", "Metabolism"
+  )
+)
+
+link_matrix <- table(links$Gene, links$GO)
+
+circlize::chordDiagram(
+  link_matrix,
+  transparency = 0.25,
+  annotationTrack = c("name", "grid"),
+  annotationTrackHeight = c(0.08, 0.05),
+  preAllocateTracks = 1
+)
+
+circlize::circos.clear()
 `;
 }
 
