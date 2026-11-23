@@ -170,20 +170,22 @@ function updateDatasetDisplay() {
 const categoryLabels = {
     all: "All Scripts",
     "package-library": "R Package Library",
+
     import: "Data Import",
-    cleaning: "Data Cleaning",
+    cleaning: "Data Cleaning & Preparation",
     descriptive: "Descriptive Statistics",
     testing: "Statistical Tests",
+    correlation: "Correlation Analysis",
+    regression: "Regression Analysis",
+    posthoc: "Post Hoc Tests",
 
     viz_basic: "Basic Graphs",
-    viz_distribution: "Statistical Distribution",
-    viz_diagnostics: "Statistical Diagnostics",
-    viz_multivariate: "Relationship and Multivariate",
-    viz_agriculture: "Crop and Agricultural Research",
-    viz_quality: "Quality Control and Specialized",
-    viz_omics: "Molecular Biology and Omics",
-
-    agriculture: "Agricultural Research",
+    viz_distribution: "Distribution Visualization",
+    viz_diagnostics: "Statistical Assumptions & Diagnostics",
+    viz_multivariate: "Multivariate Analysis & Visualization",
+    viz_agriculture: "Agricultural Analysis",
+    viz_quality: "Quality Control",
+    viz_omics: "Molecular Biology & Omics",
     proteomics: "Proteomics & RBPome Analysis"
 };
 
@@ -194,28 +196,29 @@ const visualizationCategories = [
     },
     {
         key: "viz_distribution",
-        label: "Statistical Distribution"
+        label: "Distribution Visualization"
     },
     {
         key: "viz_diagnostics",
-        label: "Statistical Diagnostics"
+        label: "Statistical Assumptions & Diagnostics"
     },
     {
         key: "viz_multivariate",
-        label: "Relationship and Multivariate"
-       },
+        label: "Multivariate Analysis & Visualization"
+    },
     {
         key: "viz_agriculture",
-        label: "Crop and Agricultural Research"
+        label: "Agricultural Analysis"
     },
     {
         key: "viz_quality",
-        label: "Quality Control and Specialized"
+        label: "Quality Control"
     },
     {
         key: "viz_omics",
-        label: "Molecular Biology and Omics"
-    }
+        label: "Molecular Biology & Omics"
+    },
+
 ];
 
 /* =========================
@@ -2673,6 +2676,48 @@ function hasSyntheticFigureOption(script) {
 }
 
 
+/* Repository-wide method-matched synthetic demonstrations.
+   This layer overrides generic fallbacks for methods requiring specific data shapes. */
+function buildSyntheticRepositoryCode(script) {
+  const id = Number(script.id), title = String(script.title || ""), t = title.toLowerCase();
+  const h = `# SYNTHETIC DEMONSTRATION ONLY — NOT REAL RESEARCH DATA\nset.seed(314)\n\n`;
+  if (id===10) return h+`demo_data <- data.frame(Height=rnorm(60,25,4))\ndemo_data$Yield <- 1.7*demo_data$Height+rnorm(60,0,6)\ncor.test(demo_data$Height,demo_data$Yield)\n`;
+  if (id===11) return h+`demo_data <- data.frame(Treatment=factor(rep(c("Control","A","B"),each=20)),Yield=c(rnorm(20,20,3),rnorm(20,24,3),rnorm(20,27,3)))\nfit <- aov(Yield~Treatment,data=demo_data)\nsummary(fit)\nTukeyHSD(fit)\n`;
+  if (id===12) return h+`demo_data <- data.frame(Group=factor(rep(c("Control","A","B"),each=20)),Value=c(rnorm(20,20,3),rnorm(20,24,4),rnorm(20,27,5)))\nkruskal.test(Value~Group,data=demo_data)\n`;
+  if (id===13) return h+`demo_data <- data.frame(Group=factor(rep(c("Control","Treatment"),each=30)),Value=c(rnorm(30,20,3),rnorm(30,23,3)))\nt.test(Value~Group,data=demo_data)\n`;
+  if (id >= 58 && id <= 85) {
+    let body = `demo_data <- data.frame(\n  Block = factor(rep(1:10, each=3)),\n  Treatment = factor(rep(c("Control", "A", "B"), 10)),\n  Response = rnorm(30, 20, 4),\n  Baseline = rnorm(30, 15, 3),\n  Time = factor(rep(c("Before", "After"), 15))\n)\n`;
+    if (id===58) body += `paired_data <- data.frame(Subject=1:30, Before=rnorm(30,20,4), After=rnorm(30,22,4))\nt.test(paired_data$After, paired_data$Before, paired=TRUE)\n`;
+    else if ([59,60].includes(id)) body += `fit <- aov(Response ~ Treatment * Block, data=demo_data)\nsummary(fit)\n`;
+    else if (id===61) body += `rm_data <- data.frame(Subject=factor(rep(1:20, each=3)), Time=factor(rep(c("T0","T1","T2"),20)), Response=rnorm(60,20,4)+rep(c(0,2,4),20))\nfit <- aov(Response ~ Time + Error(Subject/Time), data=rm_data)\nsummary(fit)\n`;
+    else if (id===62) body += `fit <- lm(Response ~ Treatment + Baseline, data=demo_data)\nsummary(fit)\n`;
+    else if (id===63) body += `wilcox.test(Response ~ Treatment, data=subset(demo_data, Treatment %in% c("Control","A")))\n`;
+    else if (id===64) body += `paired_data <- data.frame(Before=rnorm(30,20,4), After=rnorm(30,22,4))\nwilcox.test(paired_data$After, paired_data$Before, paired=TRUE)\n`;
+    else if (id===65) body += `friedman_data <- data.frame(Subject=factor(rep(1:12, each=3)), Treatment=factor(rep(c("A","B","C"),12)), Response=rnorm(36,20,4))\n friedman.test(Response ~ Treatment | Subject, data=friedman_data)\n`;
+    else if (id===66) body += `x <- sample(c(-1,1), 30, replace=TRUE)\nbinom.test(sum(x>0), length(x), p=.5)\n`;
+    else if (id===67) body += `tab <- table(sample(c("Control","Treatment"),100,TRUE), sample(c("Positive","Negative"),100,TRUE))\nchisq.test(tab)\n`;
+    else if (id===68) body += `observed <- c(A=35,B=30,C=35)\nchisq.test(observed, p=c(1/3,1/3,1/3))\n`;
+    else if (id===69) body += `tab <- matrix(c(8,12,5,15), nrow=2)\nfisher.test(tab)\n`;
+    else if (id===70) body += `paired_binary <- data.frame(Before=sample(c(0,1),40,TRUE), After=sample(c(0,1),40,TRUE))\ntab <- table(paired_binary$Before, paired_binary$After)\nprint(tab)\nmcnemar.test(tab)\n`;
+    else if (id===71) body += `q_data <- matrix(sample(c(0,1),60,TRUE), nrow=20, dimnames=list(NULL,c("A","B","C")))\nprint(q_data)\nif (!requireNamespace("DescTools",quietly=TRUE)) install.packages("DescTools")\nDescTools::CochranQTest(q_data)\n`;
+    else if ([72,73,74].includes(id)) body += `demo_data$X <- rnorm(30,20,4)\ndemo_data$Y <- 1.3*demo_data$X + rnorm(30,0,5)\n${id===72?'cor.test(demo_data$X,demo_data$Y,method="pearson")':id===73?'cor.test(demo_data$X,demo_data$Y,method="spearman")':'cor.test(demo_data$X,demo_data$Y,method="kendall")'}\n`;
+    else if (id===75) body += `shapiro.test(demo_data$Response)\n`;
+    else if ([76,77,78].includes(id)) body += `if (!requireNamespace("car",quietly=TRUE)) install.packages("car")\n${id===76?'car::leveneTest(Response ~ Treatment, data=demo_data)':id===77?'bartlett.test(Response ~ Treatment, data=demo_data)':'fligner.test(Response ~ Treatment, data=demo_data)'}\n`;
+    else if (id===79) body += `if (!requireNamespace("lmtest",quietly=TRUE)) install.packages("lmtest")\nfit <- lm(Response ~ as.numeric(Block), data=demo_data)\nlmtest::dwtest(fit)\n`;
+    else if (id===80) body += `if (!requireNamespace("lmtest",quietly=TRUE)) install.packages("lmtest")\nfit <- lm(Response ~ Baseline + Treatment, data=demo_data)\nlmtest::bptest(fit)\n`;
+    else if (id===81) body += `demo_data$X1 <- rnorm(30)\ndemo_data$X2 <- demo_data$X1*.8+rnorm(30,0,.3)\nfit <- lm(Response ~ X1+X2, data=demo_data)\nif (!requireNamespace("car",quietly=TRUE)) install.packages("car")\ncar::vif(fit)\n`;
+    else if (id===82) body += `fit <- aov(Response ~ Treatment, data=demo_data)\nTukeyHSD(fit)\n`;
+    else if (id===83) body += `fit <- aov(Response ~ Treatment, data=demo_data)\nif (!requireNamespace("multcomp",quietly=TRUE)) install.packages("multcomp")\nmultcomp::glht(fit, linfct=multcomp::mcp(Treatment="Dunnett"))\n`;
+    else if (id===84) body += `if (!requireNamespace("PMCMRplus",quietly=TRUE)) install.packages("PMCMRplus")\nPMCMRplus::gamesHowellTest(Response ~ Treatment, data=demo_data)\n`;
+    else if (id===85) body += `if (!requireNamespace("FSA",quietly=TRUE)) install.packages("FSA")\nkruskal.test(Response ~ Treatment, data=demo_data)\nFSA::dunnTest(Response ~ Treatment, data=demo_data, method="holm")\n`;
+    return h+body;
+  }
+  if (id===56) return h+`demo_data <- expand.grid(Plant=factor(paste0("P",1:12)), Week=1:8)\ndemo_data$Height_cm <- 10 + demo_data$Week*1.8 + rnorm(nrow(demo_data),0,2)\ndemo_data$Leaf_Count <- round(4 + demo_data$Week*.9 + rnorm(nrow(demo_data),0,1))\nsummary(demo_data)\n`;
+  if (id===57) return h+`demo_data <- data.frame(Sample=paste0("S",1:30), Treatment=rep(c("Control","Treatment"),15), CFU_per_g=round(rlnorm(30,log(1e5),.5)))\nsummary(demo_data$CFU_per_g)\naggregate(CFU_per_g~Treatment,demo_data,mean)\n`;
+  if (id===29 || id===30 || id===31 || id===32) return h+`demo_data <- data.frame(x=rnorm(100,10,3))\ndemo_data$y <- 2 + 1.5*demo_data$x + rnorm(100,0,4)\nfit <- lm(y~x,data=demo_data)\n${id===29?'par(mfrow=c(2,2)); plot(fit); par(mfrow=c(1,1))':id===30?'plot(fitted(fit),residuals(fit)); abline(h=0,lty=2)':'plot(fit)'}\n`;
+  return null;
+}
+
 function buildSyntheticAnalysisCode(script) {
     const title = String(script.title || "");
     const t = title.toLowerCase();
@@ -2951,9 +2996,8 @@ function buildSyntheticFigureCode(script) {
     const t = title.toLowerCase();
     const category = String(script.category || "");
     const header = `# SYNTHETIC DEMONSTRATION DATA ONLY
-# All observations below are simulated for practicing the selected visualization.
+# Fixed, explicitly listed values for practicing the selected visualization.
 # They are NOT real research measurements or findings.
-set.seed(314)
 
 if (!requireNamespace("ggplot2", quietly = TRUE)) {
   install.packages("ggplot2")
@@ -2962,25 +3006,147 @@ library(ggplot2)
 
 `;
 
-    if (/volcano/.test(t)) return header + `# Simulated differential-expression results
-n <- 250
-demo_data <- data.frame(
-  Feature = paste0("Gene_", seq_len(n)),
-  log2FoldChange = rnorm(n, 0, 1.25),
-  padj = runif(n, 0.0001, 1)
-)
-demo_data$padj[1:18] <- runif(18, 0.0001, 0.01)
-demo_data$log2FoldChange[1:9] <- demo_data$log2FoldChange[1:9] + 2
-demo_data$log2FoldChange[10:18] <- demo_data$log2FoldChange[10:18] - 2
-demo_data$Significance <- ifelse(demo_data$padj < 0.05 & abs(demo_data$log2FoldChange) >= 1,
-                                 "Significant", "Not significant")
+    // Dedicated branches for basic distribution and time-series visualizations.
+    // These must precede the generic fallback to avoid returning a boxplot for every title.
+    if (/^violin plot$/.test(t.trim())) return header + `demo_data <- data.frame(Treatment=factor(rep(c("Control","Treatment"),each=12)), Measurement=c(8,9,9,10,10,11,11,12,9,10,10,11,11,12,12,13,14,14,15,13,12,14,13,15))
+ggplot(demo_data,aes(Treatment,Measurement,fill=Treatment))+geom_violin(trim=FALSE,alpha=0.7)+geom_boxplot(width=0.12,fill="white")+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},subtitle="Fixed example values",x="Treatment",y="Measurement")+theme_minimal()+theme(legend.position="none")
+`;
 
-ggplot(demo_data, aes(log2FoldChange, -log10(padj), color = Significance)) +
-  geom_point(alpha = 0.75) +
-  scale_color_manual(values = c("Not significant" = "grey65", "Significant" = "firebrick")) +
-  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
-       subtitle = "Simulated values only", x = "Log2 fold change", y = "-Log10 adjusted p-value") +
-  theme_minimal()
+    if (/^density plot$/.test(t.trim())) return header + `demo_data <- data.frame(Measurement=c(7,8,8,9,9,9,10,10,10,11,11,12,12,13,13,14,14,15,15,16,8,9,10,11,12,12,13,14,15,16))
+ggplot(demo_data,aes(Measurement))+geom_density(fill="darkseagreen",color="darkgreen",alpha=0.55,linewidth=1)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},subtitle="Fixed example values",x="Measurement",y="Density")+theme_minimal()
+`;
+
+    if (/^cluster dendrogram$/.test(t.trim())) return header + `demo_data <- data.frame(Height=c(18,19,20,21,22,29,30,31,32,33),Weight=c(42,44,45,46,47,60,62,63,65,66),Yield=c(24,25,26,27,28,40,42,43,44,46))
+cluster <- hclust(dist(scale(demo_data)),method="ward.D2")
+plot(cluster,main=${JSON.stringify(title+' — Synthetic Demonstration')},xlab="Observations",sub="",ylab="Distance")
+`;
+
+    if (/^scatterplot matrix$/.test(t.trim())) return header + `if(!requireNamespace("GGally",quietly=TRUE)) install.packages("GGally")
+library(GGally)
+demo_data <- data.frame(Height=c(18,19,20,21,22,23,24,25,26,27,28,29),Weight=c(42,44,45,46,47,49,51,53,55,57,60,62),Yield=c(24,25,26,27,28,30,31,34,35,37,39,42),Leaf_Count=c(5,6,7,8,8,9,10,11,12,12,13,14))
+ggpairs(demo_data,title=${JSON.stringify(title+' — Synthetic Demonstration')})
+`;
+
+    if (/^interaction plot$/.test(t.trim())) return header + `demo_data <- data.frame(Fertilizer=factor(rep(c("Control","Low","High"),each=6)),Variety=factor(rep(c("A","B"),times=9)),Yield=c(20,21,19,22,20,21,24,25,23,26,24,25,28,29,27,30,28,29))
+interaction.plot(demo_data$Fertilizer,demo_data$Variety,demo_data$Yield,fun=mean,type="b",xlab="Fertilizer",ylab="Yield",trace.label="Variety",main=${JSON.stringify(title+' — Synthetic Demonstration')})
+`;
+
+    if (/^area graph$/.test(t.trim())) return header + `demo_data <- data.frame(Week=1:12,Measurement=c(12,14,15,17,18,20,21,23,24,26,27,29))
+ggplot(demo_data,aes(Week,Measurement))+geom_area(fill="darkseagreen",alpha=0.65)+geom_line(color="darkgreen",linewidth=1)+labs(title=${JSON.stringify(title+' — Synthetic Demonstration')},subtitle="Fixed example values",x="Week",y="Measurement")+theme_minimal()
+`;
+
+    if (/volcano/.test(t)) return header + `# ============================================================
+# VOLCANO PLOT — FIXED SYNTHETIC DEMONSTRATION
+# 100 FEATURES — NO RANDOM GENERATION
+# ============================================================
+
+library(ggplot2)
+
+demo_data <- data.frame(
+  Protein = paste0("Protein_", 1:100),
+
+  logFC = c(
+    -4.0, -3.8, -3.6, -3.4, -3.2,
+    -3.0, -2.8, -2.6, -2.4, -2.2,
+    -2.0, -1.9, -1.8, -1.7, -1.6,
+    -1.5, -1.4, -1.3, -1.2, -1.1,
+    -1.0, -0.9, -0.8, -0.7, -0.6,
+    -0.5, -0.4, -0.3, -0.2, -0.1,
+     0.0,  0.1,  0.2,  0.3,  0.4,
+     0.5,  0.6,  0.7,  0.8,  0.9,
+     1.0,  1.1,  1.2,  1.3,  1.4,
+     1.5,  1.6,  1.7,  1.8,  1.9,
+     2.0,  2.1,  2.2,  2.3,  2.4,
+     2.5,  2.6,  2.7,  2.8,  2.9,
+     3.0,  3.1,  3.2,  3.3,  3.4,
+     3.5,  3.6,  3.7,  3.8,  3.9,
+     4.0, -3.5, -2.7, -1.9, -1.4,
+    -0.8, -0.3,  0.3,  0.8,  1.4,
+     1.9,  2.4,  2.9,  3.4,  3.9,
+    -2.3, -1.6, -1.2, -0.5,  0.5,
+     1.2,  1.6,  2.3,  2.8,  3.5,
+    -3.1, -2.1, -1.3,  1.3,  2.1
+  ),
+
+  adj.P.Val = c(
+    0.000001, 0.000002, 0.000003, 0.000005, 0.000008,
+    0.00001,  0.00002,  0.00003,  0.00005,  0.00008,
+    0.0001,   0.0002,   0.0003,   0.0005,   0.0008,
+    0.001,    0.002,    0.003,    0.005,    0.008,
+    0.01,     0.015,    0.02,     0.025,    0.03,
+    0.04,     0.06,     0.08,     0.10,     0.15,
+    0.20,     0.25,     0.30,     0.35,     0.40,
+    0.45,     0.50,     0.55,     0.60,     0.65,
+    0.70,     0.75,     0.80,     0.85,     0.90,
+    0.95,     0.80,     0.70,     0.60,     0.50,
+    0.40,     0.30,     0.25,     0.20,     0.15,
+    0.10,     0.08,     0.06,     0.04,     0.03,
+    0.02,     0.01,     0.008,    0.005,    0.003,
+    0.002,    0.001,    0.0005,   0.0002,   0.0001,
+    0.00005,  0.00003,  0.00002,  0.00001,  0.000005,
+    0.0001,   0.0005,   0.002,    0.01,     0.03,
+    0.005,    0.0008,   0.0001,   0.00001,  0.000002,
+    0.02,     0.04,     0.001,    0.005,    0.03,
+    0.0005,   0.002,    0.01,     0.00005,  0.0005,
+    0.005,    0.02,     0.0001,   0.001,    0.01
+  )
+)
+
+# Classification
+demo_data$Status <- ifelse(
+  demo_data$adj.P.Val < 0.05 & demo_data$logFC >= 1,
+  "Upregulated",
+  ifelse(
+    demo_data$adj.P.Val < 0.05 & demo_data$logFC <= -1,
+    "Downregulated",
+    "Not significant"
+  )
+)
+
+# Volcano Plot
+ggplot(
+  demo_data,
+  aes(
+    x = logFC,
+    y = -log10(adj.P.Val),
+    color = Status
+  )
+) +
+
+  geom_point(size = 2.5, alpha = 0.85) +
+
+  geom_vline(
+    xintercept = c(-1, 1),
+    linetype = "dashed"
+  ) +
+
+  geom_hline(
+    yintercept = -log10(0.05),
+    linetype = "dashed"
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "Downregulated" = "#3498DB",
+      "Not significant" = "gray70",
+      "Upregulated" = "#E74C3C"
+    )
+  ) +
+
+  labs(
+    title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+    subtitle = "100 fixed demonstration features",
+    x = "Log2 Fold Change",
+    y = "-Log10 Adjusted P-value",
+    color = "Significance"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
 `;
 
     if (/ma plot/.test(t)) return header + `# Simulated mean expression and fold-change results
@@ -3051,16 +3217,108 @@ ggplot(demo_data, aes(Treatment, Measurement, fill = Treatment)) +
   geom_boxplot() + labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only") +
   theme_minimal() + theme(legend.position = "none")
 `;
+
+
+    if (/stacked bar graph/.test(t)) return header + `demo_data <- data.frame(
+  Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), each = 2)),
+  Variety = factor(rep(c("Variety 1", "Variety 2"), times = 3)),
+  Count = c(18, 12, 15, 20, 22, 14)
+)
+
+ggplot(demo_data, aes(x = Treatment, y = Count, fill = Variety)) +
+  geom_col(position = "stack") +
+  labs(
+    title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+    subtitle = "Simulated category counts only",
+    x = "Treatment",
+    y = "Count",
+    fill = "Variety"
+  ) +
+  theme_minimal()
+`;
+
+
+    if (/grouped bar graph/.test(t)) return header + `demo_data <- data.frame(
+  Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), each = 40)),
+  Variety = factor(rep(c("Variety 1", "Variety 2"), times = 60)),
+  Count = c(
+    rpois(40, 15),
+    rpois(40, 22),
+    rpois(40, 20),
+    rpois(40, 28),
+    rpois(40, 25),
+    rpois(40, 35)
+  )
+)
+
+ggplot(demo_data, aes(x = Treatment, y = Count, fill = Variety)) +
+  geom_col(position = position_dodge()) +
+  labs(
+    title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+    subtitle = "Simulated category counts only",
+    x = "Treatment",
+    y = "Count",
+    fill = "Variety"
+  ) +
+  theme_minimal()
+`;
+
     if (/bar graph|bar chart|frequency/.test(t)) return header + `demo_data <- data.frame(Treatment = factor(rep(c("Control", "Treatment A", "Treatment B"), c(18, 27, 35))))
 ggplot(demo_data, aes(Treatment, fill = Treatment)) +
   geom_bar() + labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated category counts only", x = "Treatment", y = "Count") +
   theme_minimal() + theme(legend.position = "none")
 `;
-    if (/scatter|correlation/.test(t)) return header + `demo_data <- data.frame(Plant_Height = rnorm(70, 25, 4))
+
+        // SPECIFIC CORRELATION HEATMAP DEMO
+    if (/correlation heatmap/.test(t)) return header + `set.seed(123)
+
+demo_data <- data.frame(
+  Plant_Height = rnorm(50, 25, 4),
+  Leaf_Length = rnorm(50, 15, 3),
+  Yield = rnorm(50, 40, 8),
+  Biomass = rnorm(50, 100, 20)
+)
+
+demo_data$Yield <- 1.5 * demo_data$Plant_Height +
+  0.8 * demo_data$Leaf_Length + rnorm(50, 0, 5)
+
+demo_data$Biomass <- 2 * demo_data$Yield +
+  rnorm(50, 0, 15)
+
+cor_matrix <- cor(demo_data, use = "complete.obs")
+
+if (!requireNamespace("corrplot", quietly = TRUE)) {
+  install.packages("corrplot")
+}
+
+corrplot::corrplot(
+  cor_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.srt = 45,
+  col = colorRampPalette(c("blue", "white", "red"))(200),
+  title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+  mar = c(0, 0, 2, 0)
+)
+
+`;
+
+    if (/^scatter plot$/.test(t.trim())) return header + `demo_data <- data.frame(
+  Plant_Height = rnorm(70, 25, 4)
+)
+
 demo_data$Yield <- 1.8 * demo_data$Plant_Height + rnorm(70, 0, 5)
+
 ggplot(demo_data, aes(Plant_Height, Yield)) +
-  geom_point(color = "#347a43", alpha = 0.8) + geom_smooth(method = "lm", se = TRUE) +
-  labs(title = ${JSON.stringify(title + ' — Synthetic Demonstration')}, subtitle = "Simulated values only", x = "Plant height", y = "Yield") +
+  geom_point(color = "#347a43", alpha = 0.8) +
+  labs(
+    title = ${JSON.stringify(title + ' — Synthetic Demonstration')},
+    subtitle = "Simulated values only",
+    x = "Plant height",
+    y = "Yield"
+  ) +
   theme_minimal()
 `;
     if (/line|growth trend|time series/.test(t)) return header + `demo_data <- expand.grid(Week = 1:8, Treatment = c("Control", "Treatment A", "Treatment B"))
@@ -3105,9 +3363,12 @@ ggplot(demo_data, aes(Treatment, Measurement, fill = Treatment)) +
 
 function openSyntheticFigure(script) {
     selectScript(script);
-    currentCode = String(script.category || "").startsWith("viz_") || (script.category === "proteomics" && /(volcano|venn|localization|domain|go enrichment|western blot|densitometr|plot|heatmap)/i.test(script.title))
-        ? buildSyntheticFigureCode(script)
-        : buildSyntheticAnalysisCode(script);
+    const repositoryDemo = buildSyntheticRepositoryCode(script);
+    currentCode = repositoryDemo !== null
+        ? repositoryDemo
+        : (String(script.category || "").startsWith("viz_") || (script.category === "proteomics" && /(volcano|venn|localization|domain|go enrichment|western blot|densitometr|plot|heatmap)/i.test(script.title))
+            ? buildSyntheticFigureCode(script)
+            : buildSyntheticAnalysisCode(script));
     if (codePreview) {
         codePreview.textContent = currentCode;
         if (window.Prism) Prism.highlightElement(codePreview);
