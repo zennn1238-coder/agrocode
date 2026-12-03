@@ -7883,7 +7883,11 @@ console.log("Proteomics and RBPome analysis scripts added.");
         setSelectOptions("rosSheetFilter", [...new Set(rows.map(r => r.sourceSheet))].sort(), "worksheets");
         setSelectOptions("rosTreatmentFilter", [...new Set(rows.map(r => r.treatment))].sort(), "treatments");
         setSelectOptions("rosGenotypeFilter", [...new Set(rows.map(r => r.genotype))].sort(), "genotypes");
-        setSelectOptions("rosTimepointFilter", [...new Set(rows.map(r => r.dpi))].sort(), "timepoints");
+setSelectOptions(
+    "rosTimepointFilter",
+    ["0 dpi", "1 dpi", "2 dpi", "3 dpi", "4 dpi", "5 dpi"],
+    "timepoints"
+);
         byId("rosDatasetMeta").innerHTML = `
             <div><strong>${rows.length.toLocaleString()}</strong><span>Measurements</span></div>
             <div><strong>${replicateResults.length}</strong><span>Biological samples</span></div>
