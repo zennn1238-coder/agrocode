@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#173e2b">
 
-    <title>AgroCode | R Code Repository</title>
+    <title>AgroCode | Research &amp; Analysis</title>
 
     <link rel="stylesheet" href="style.css">
 
@@ -16,6 +16,9 @@
 
     <!-- CSV reader -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <!-- Chart.js for ROS kinetics and summary visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
     <!-- Excel reader -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -34,6 +37,7 @@
     <nav>
         <a href="#home">Home</a>
         <a href="#repository">Repository</a>
+        <a href="#ros-analysis" id="rosNavLink">ROS Analysis</a>
         <a href="#examples">Datasets</a>
         <a href="#guide">Statistical Guide</a>
     </nav>
@@ -184,6 +188,41 @@
 
                     <div id="datasetInfo" class="dataset-info"></div>
 
+                    <section id="rosRawCleaner" class="ros-raw-cleaner" hidden>
+                        <div class="ros-cleaner-heading">
+                            <div>
+                                <span class="eyebrow">ROS DATA PREPARATION</span>
+                                <h3>Cleaned dataset preview</h3>
+                                <p id="rosCleanerDescription"></p>
+                            </div>
+                            <span id="rosCleanerQcBadge" class="ros-qc-badge">QC pending</span>
+                        </div>
+                        <div id="rosCleanerStats" class="ros-cleaner-stats"></div>
+                        <h4>Quality-control summary</h4>
+                        <div class="ros-cleaner-table-wrap">
+                            <table class="ros-cleaner-table">
+                                <thead><tr>
+                                    <th>Source Sheet</th><th>Treatment</th><th>Genotype</th>
+                                    <th>Number of Wells</th><th>Number of Cycles</th>
+                                    <th>Expected Cycles</th><th>Missing ROS Values</th>
+                                    <th>Minimum Signal</th><th>Maximum Signal</th>
+                                </tr></thead>
+                                <tbody id="rosCleanerQcBody"></tbody>
+                            </table>
+                        </div>
+                        <h4>Cleaned data preview (first 12 rows)</h4>
+                        <div class="ros-cleaner-table-wrap">
+                            <table class="ros-cleaner-table">
+                                <thead id="rosCleanerPreviewHead"></thead>
+                                <tbody id="rosCleanerPreviewBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="ros-cleaner-downloads">
+                            <button type="button" id="downloadRosCleanedXlsx" class="ros-cleaner-download-btn">Download cleaned Excel workbook</button>
+                            <button type="button" id="downloadRosCleanedCsv" class="ros-cleaner-csv-btn">Download cleaned CSV</button>
+                        </div>
+                    </section>
+
                 </div>
 
                 <div class="customizer">
@@ -237,6 +276,142 @@
         </section>
     </div>
 </main>
+
+
+<section class="ros-workspace" id="ros-analysis" hidden>
+    <div class="section-heading">
+        <span class="eyebrow">SPECIALIZED RESEARCH WORKSPACE</span>
+        <h2>ROS Analysis &amp; Visualization</h2>
+        <p>Explore luminol-based ROS time-series data, compare experimental groups, and export replicate-level results.</p>
+    </div>
+
+    <div class="ros-layout">
+        <div class="ros-panel ros-upload-panel">
+            <div class="ros-panel-heading">
+                <span class="ros-step">01</span>
+                <div>
+                    <h3>Load ROS Dataset</h3>
+                    <p>Upload the cleaned AgroCode ROS workbook or a compatible CSV file.</p>
+                </div>
+            </div>
+            <label class="ros-file-picker" for="rosFileInput">
+                <span class="ros-upload-symbol">↑</span>
+                <strong>Choose ROS Dataset</strong>
+                <small>Excel (.xlsx, .xls) or CSV</small>
+            </label>
+            <input id="rosFileInput" type="file" accept=".xlsx,.xls,.csv" hidden>
+            <p id="rosFileStatus" class="ros-status" aria-live="polite">No ROS dataset loaded.</p>
+            <div id="rosDatasetMeta" class="ros-meta-grid">
+                <div><strong>—</strong><span>Measurements</span></div>
+                <div><strong>—</strong><span>Biological samples</span></div>
+                <div><strong>—</strong><span>Groups</span></div>
+            </div>
+            <div class="ros-note">
+                <strong>Data handling</strong>
+                <p>Each well/replicate is the experimental unit. Measurement cycles are repeated observations within that sample.</p>
+            </div>
+        </div>
+
+        <div class="ros-panel ros-controls-panel">
+            <div class="ros-panel-heading">
+                <span class="ros-step">02</span>
+                <div>
+                    <h3>Analysis Filters</h3>
+                    <p>Choose which treatment and genotypes to display.</p>
+                </div>
+            </div>
+            <div class="ros-filter-grid">
+                <label>Source worksheet
+                    <select id="rosSheetFilter"><option value="all">All worksheets</option></select>
+                </label>
+                <label>Treatment
+                    <select id="rosTreatmentFilter"><option value="all">All treatments</option></select>
+                </label>
+                <label>Genotype
+                    <select id="rosGenotypeFilter"><option value="all">All genotypes</option></select>
+                </label>
+                <label>Timepoint
+                    <select id="rosTimepointFilter"><option value="all">All timepoints</option></select>
+                </label>
+            </div>
+            <div class="ros-control-actions">
+                <button type="button" id="rosApplyFilters" class="ros-primary-btn">Apply Filters</button>
+                <button type="button" id="rosResetFilters" class="ros-secondary-btn">Reset</button>
+            </div>
+            <p id="rosFilterStatus" class="ros-status" aria-live="polite">Load a dataset to begin.</p>
+        </div>
+    </div>
+
+    <div class="ros-panel ros-analysis-panel">
+        <div class="ros-panel-heading">
+            <span class="ros-step">03</span>
+            <div>
+                <h3>ROS Kinetics</h3>
+                <p>Mean ROS signal over assay time, with biological-replicate standard error bars at each measurement time.</p>
+            </div>
+        </div>
+        <div class="ros-chart-wrap"><canvas id="rosKineticsChart" role="img" aria-label="ROS kinetics line chart"></canvas></div>
+        <p class="ros-footnote">The signal unit is taken as unspecified unless documented in the source protocol. The plot shows the recorded instrument signal, not an assumed RLU unit.</p>
+    </div>
+
+    <div class="ros-metrics-grid ros-three-metrics">
+        <div class="ros-panel">
+            <div class="ros-panel-heading compact">
+                <span class="ros-step">04</span>
+                <div><h3>Integrated ROS Response (AUC)</h3><p>Trapezoidal area under the curve calculated separately for each biological sample.</p></div>
+            </div>
+            <div class="ros-chart-wrap metric-chart"><canvas id="rosAucChart" role="img" aria-label="Per-sample ROS area under the curve chart"></canvas></div>
+        </div>
+        <div class="ros-panel">
+            <div class="ros-panel-heading compact">
+                <span class="ros-step">05</span>
+                <div><h3>Peak ROS Signal</h3><p>Maximum recorded signal for each biological sample.</p></div>
+            </div>
+            <div class="ros-chart-wrap metric-chart"><canvas id="rosPeakChart" role="img" aria-label="Per-sample peak ROS signal chart"></canvas></div>
+        </div>
+        <div class="ros-panel">
+            <div class="ros-panel-heading compact">
+                <span class="ros-step">06</span>
+                <div><h3>Time to Peak</h3><p>Elapsed assay time at each sample's maximum recorded signal.</p></div>
+            </div>
+            <div class="ros-chart-wrap metric-chart"><canvas id="rosTimePeakChart" role="img" aria-label="Time to peak ROS signal chart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="ros-panel">
+        <div class="ros-panel-heading">
+            <span class="ros-step">07</span>
+            <div><h3>Replicate-Level Results</h3><p>One row per biological sample, with AUC, peak signal, and time of peak.</p></div>
+        </div>
+        <div class="ros-table-scroll">
+            <table class="ros-results-table">
+                <thead><tr><th>Worksheet</th><th>Treatment</th><th>Genotype</th><th>Replicate</th><th>Well</th><th>AUC</th><th>Peak signal</th><th>Time to peak (min)</th><th>Cycles</th></tr></thead>
+                <tbody id="rosResultsBody"><tr><td colspan="9" class="ros-empty">Load a ROS dataset to view replicate-level results.</td></tr></tbody>
+            </table>
+        </div>
+        <div class="ros-export-actions">
+            <button type="button" id="rosExportCsv" class="ros-primary-btn" disabled>Download Results CSV</button>
+            <button type="button" id="rosExportSummary" class="ros-secondary-btn" disabled>Download Group Summary CSV</button>
+        </div>
+    </div>
+
+    <div class="ros-panel ros-method-note">
+        <h3>Interpretation &amp; statistical caution</h3>
+        <ul>
+            <li>Kinetics curves summarize the time course; the repeated cycles are not independent biological replicates.</li>
+            <li>AUC and peak intensity are calculated per well, then summarized by treatment and genotype.</li>
+            <li>Time-to-peak is descriptive and can be sensitive to the measurement interval.</li>
+            <li>Formal treatment/genotype inference should account for the experimental design and assay batch. The two source worksheets should not automatically be assumed to be interchangeable batches.</li>
+            <li>Current workbook timepoint is 0 dpi. Do not interpret assay elapsed time (minutes) as days post inoculation.</li>
+        </ul>
+        <p class="ros-source-note">Method basis: published luminol-based ROS assay protocols report time-course kinetics, mean ± SE, and integrated ROS/AUC or peak signal summaries. See the references listed below the workspace.</p>
+        <div class="ros-references">
+            <a href="https://bio-protocol.org/en/bpdetail?id=1423&type=0" target="_blank" rel="noopener">Markus et al. (2015), Chemiluminescence Detection of the Oxidative Burst in Plant Leaf Pieces</a>
+            <a href="https://bio-protocol.org/e1685" target="_blank" rel="noopener">Nora et al. (2015), Luminol-based Assay for Detection of Immunity Elicitor-induced Hydrogen Peroxide Production</a>
+            <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10505558/" target="_blank" rel="noopener">A 2023 study using ROS AUC to calculate total ROS</a>
+        </div>
+    </div>
+</section>
 
 <section class="examples-section" id="examples">
 

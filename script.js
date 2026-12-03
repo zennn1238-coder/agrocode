@@ -2636,6 +2636,647 @@ function showPackageCopyFallback(text, button) {
 }
 
 
+/* =========================================================
+   AGROCODE GUIDE — REGISTRY-BASED ANALYSIS GUIDE
+   Automatically covers registered scripts.
+   ========================================================= */
+
+(function initializeAgroCodeGuide() {
+
+    if (document.getElementById("agroCodeGuideBtn")) return;
+
+    const guideButton = document.createElement("button");
+    guideButton.id = "agroCodeGuideBtn";
+    guideButton.className = "category";
+    guideButton.type = "button";
+    guideButton.innerHTML = "📖 Guide";
+
+    const favoritesButton = document.getElementById("favoritesBtn");
+
+    if (favoritesButton && favoritesButton.parentElement) {
+        favoritesButton.parentElement.insertBefore(
+            guideButton,
+            favoritesButton
+        );
+    } else {
+        const categoryContainer = document.querySelector(".sidebar");
+        if (categoryContainer) {
+            categoryContainer.appendChild(guideButton);
+        }
+    }
+
+    const guideModal = document.createElement("div");
+    guideModal.id = "agroCodeGuideModal";
+    guideModal.style.display = "none";
+
+    guideModal.innerHTML = `
+        <div class="agro-guide-overlay">
+            <div class="agro-guide-window">
+
+                <div class="agro-guide-header">
+                    <div>
+                        <h2>AgroCode Guide</h2>
+                        <p>Understand the requirements of every analysis.</p>
+                    </div>
+                    <button id="agroGuideClose" type="button">×</button>
+                </div>
+
+                <div class="agro-guide-coverage">
+                    <strong id="agroGuideCoverage"></strong>
+                    <span>registered scripts covered by this Guide</span>
+                </div>
+
+                <input
+                    id="agroGuideSearch"
+                    type="text"
+                    placeholder="Search analysis or visualization..."
+                >
+
+                <div class="agro-guide-layout">
+
+                    <div class="agro-guide-list">
+                        <div id="agroGuideResults"></div>
+                    </div>
+
+                    <div class="agro-guide-detail">
+                        <div id="agroGuideDetails">
+                            <h3>Select an analysis</h3>
+                            <p>
+                                Search or select an analysis on the left
+                                to see its requirements.
+                            </p>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(guideModal);
+
+    const guideStyle = document.createElement("style");
+
+    guideStyle.textContent = `
+        #agroCodeGuideModal {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+        }
+
+        .agro-guide-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .agro-guide-window {
+            background: var(--card-bg, #ffffff);
+            color: var(--text-color, #222);
+            width: min(1100px, 96vw);
+            height: min(780px, 90vh);
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.25);
+        }
+
+        .agro-guide-header {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(128,128,128,0.25);
+        }
+
+        .agro-guide-header h2 {
+            margin: 0;
+        }
+
+        .agro-guide-header p {
+            margin: 5px 0 0;
+            opacity: 0.7;
+        }
+
+        #agroGuideClose {
+            font-size: 28px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            color: inherit;
+        }
+
+        .agro-guide-coverage {
+            padding: 12px 20px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            font-size: 0.9em;
+        }
+
+        #agroGuideSearch {
+            margin: 0 20px 15px;
+            width: calc(100% - 40px);
+            box-sizing: border-box;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #888;
+        }
+
+        .agro-guide-layout {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .agro-guide-list {
+            overflow-y: auto;
+            border-right: 1px solid rgba(128,128,128,0.25);
+            padding: 10px;
+        }
+
+        .agro-guide-item {
+            width: 100%;
+            display: block;
+            text-align: left;
+            padding: 12px;
+            margin-bottom: 5px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: transparent;
+            color: inherit;
+        }
+
+        .agro-guide-item:hover,
+        .agro-guide-item.selected {
+            background: rgba(60,140,90,0.15);
+        }
+
+        .agro-guide-item small {
+            display: block;
+            margin-top: 4px;
+            opacity: 0.7;
+        }
+
+        .agro-guide-detail {
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .agro-guide-detail h3 {
+            margin-top: 0;
+        }
+
+        .agro-guide-detail h4 {
+            margin-top: 24px;
+            margin-bottom: 8px;
+        }
+
+        .agro-guide-section {
+            margin-bottom: 18px;
+        }
+
+        .agro-guide-example {
+            overflow-x: auto;
+            border: 1px solid rgba(128,128,128,0.25);
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .agro-guide-example table {
+            border-collapse: collapse;
+            width: 100%;
+        }
+
+        .agro-guide-example th,
+        .agro-guide-example td {
+            padding: 8px;
+            border: 1px solid rgba(128,128,128,0.25);
+            text-align: left;
+        }
+
+        .agro-guide-note {
+            padding: 12px;
+            border-radius: 8px;
+            background: rgba(60,140,90,0.10);
+        }
+
+        @media(max-width:750px) {
+            .agro-guide-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .agro-guide-list {
+                max-height: 220px;
+                border-right: none;
+                border-bottom: 1px solid rgba(128,128,128,0.25);
+            }
+
+            .agro-guide-window {
+                height: 95vh;
+            }
+        }
+    `;
+
+    document.head.appendChild(guideStyle);
+
+    const guideSearch = document.getElementById("agroGuideSearch");
+    const guideResults = document.getElementById("agroGuideResults");
+    const guideDetails = document.getElementById("agroGuideDetails");
+    const guideCoverage = document.getElementById("agroGuideCoverage");
+
+    guideCoverage.textContent = scripts.length + " / " + scripts.length;
+
+    function guideCategoryName(script) {
+        return categoryLabels[script.category] || script.category || "Analysis";
+    }
+
+    function guideVariableAdvice(script) {
+
+        const title = script.title.toLowerCase();
+        const category = script.category.toLowerCase();
+
+        if (/import|export/.test(title)) {
+            return {
+                variables: [
+                    "File path or filename",
+                    "Dataset or object name, when applicable"
+                ],
+                format: "A valid CSV or Excel file.",
+                preparation: "Check that the file exists and that its columns and data are readable."
+            };
+        }
+
+        if (/descriptive|frequency|median|mode|variance|standard deviation|quartile|minimum|maximum|five.number|coefficient of variation|grouped mean|cross tabulation|microbial count/.test(title)) {
+            return {
+                variables: [
+                    "Variable to summarize",
+                    "Optional grouping variable",
+                    "Numeric or categorical variable depending on the summary"
+                ],
+                format: "Each row should represent an observation. Variables should be stored in separate columns.",
+                preparation: "Check data types, missing values, inconsistent categories, and invalid values."
+            };
+        }
+
+        if (/correlation|pearson|spearman|kendall/.test(title)) {
+            return {
+                variables: [
+                    "Two variables to examine for association",
+                    "Numeric variables for Pearson correlation",
+                    "Rankable or ordinal variables may be used for Spearman or Kendall"
+                ],
+                format: "Each row should represent one paired observation. Both variables should be present in the same row.",
+                preparation: "Check missing values, outliers, and the relationship between the variables."
+            };
+        }
+
+        if (/regression|vif|variance inflation|cook|residual|breusch|durbin|scale.location/.test(title)) {
+            return {
+                variables: [
+                    "Response or dependent variable",
+                    "One or more predictor or independent variables",
+                    "Optional categorical predictors"
+                ],
+                format: "One row per observation, with the response and predictors in separate columns.",
+                preparation: "Check variable types, missing values, outliers, model specification, and diagnostic requirements."
+            };
+        }
+
+        if (/anova|ancova|t.test|t test|mann.whitney|wilcoxon|kruskal|friedman|sign test|dunnett|tukey|games.howell|dunn|post hoc|posthoc/.test(title)) {
+            return {
+                variables: [
+                    "Response or outcome variable",
+                    "Treatment, group, or factor variable",
+                    "Additional factors or covariates when required"
+                ],
+                format: "Generally one row per experimental unit or observation. Keep outcome and treatment/group columns separate.",
+                preparation: "Identify the experimental unit, groups, treatment structure, missing values, and assumptions relevant to the selected test."
+            };
+        }
+
+        if (/chi.square|fisher|mcnemar|cochran|categorical|goodness.of.fit/.test(title)) {
+            return {
+                variables: [
+                    "Categorical variable(s)",
+                    "Observed categories or group membership",
+                    "Counts or individual observations, depending on the procedure"
+                ],
+                format: "Use individual observations in rows or a contingency table with category counts, as supported by the analysis.",
+                preparation: "Check category labels, expected frequencies, independence, and the test's specific requirements."
+            };
+        }
+
+        if (/germination|disease severity|audpc|dose.response|phenolog|crop growth|crop yield|plant growth|treatment mean|environmental trend|postharvest|growth trend/.test(title)) {
+            return {
+                variables: [
+                    "Response or plant measurement",
+                    "Treatment, variety, genotype, or group",
+                    "Time, day, week, or measurement period when applicable",
+                    "Replicate or experimental unit when applicable"
+                ],
+                format: "Usually one row per replicate and measurement occasion. Use separate columns for treatment, time, replicate, and response.",
+                preparation: "Check measurement units, treatment names, time points, replication, and whether observations are repeated measurements."
+            };
+        }
+
+        if (/heatmap|pca|biplot|dendrogram|cluster|multivariate|scatterplot matrix/.test(title)) {
+            return {
+                variables: [
+                    "Multiple numeric variables",
+                    "Sample, observation, or identifier column",
+                    "Optional group or treatment variable"
+                ],
+                format: "Typically rows represent samples and columns represent numeric variables. Keep identifiers and grouping variables separate from measurements.",
+                preparation: "Check numeric columns, missing values, scaling requirements, and whether variables are measured on comparable scales."
+            };
+        }
+
+        if (/volcano|log2 fold change|ma plot|go enrichment|chord|venn|protein|rbp|pfam|domain|western blot|densitometry|methylation|omics/.test(title) || category.includes("proteomics") || category.includes("omics")) {
+            return {
+                variables: [
+                    "Molecular, gene, protein, or feature identifier",
+                    "Statistical measurement such as log2 fold change",
+                    "P-value or adjusted p-value when required",
+                    "Additional annotation, group, or enrichment columns depending on the tool"
+                ],
+                format: "Use one row per gene, protein, feature, or enrichment term. Each required measurement should be in its own column.",
+                preparation: "Check identifier consistency, duplicated identifiers, numeric measurements, statistical columns, and annotation compatibility."
+            };
+        }
+
+        if (/histogram|bar graph|bar plot|line graph|line plot|scatter|boxplot|box plot|violin|density|area graph|qq plot|q.q|ridgeline|ecdf/.test(title)) {
+            return {
+                variables: [
+                    "Variable to plot",
+                    "Optional group or category variable",
+                    "Optional second numeric variable for scatter plots"
+                ],
+                format: "Each row should represent an observation, with plotted variables stored in columns.",
+                preparation: "Check variable types, missing values, units, grouping labels, and appropriate axis choices."
+            };
+        }
+
+        if (/map|geographic|spatial/.test(title)) {
+            return {
+                variables: [
+                    "Geographic identifier or spatial data",
+                    "Measurement or value to map when applicable",
+                    "Optional group, category, or sample count"
+                ],
+                format: "Spatial files or geographic identifiers should match the geographic boundaries used in the mapping workflow.",
+                preparation: "Check geographic names, coordinate systems, boundary compatibility, and missing geographic matches."
+            };
+        }
+
+        if (/control chart|pareto|quality control|quality trend/.test(title)) {
+            return {
+                variables: [
+                    "Measured quality or process variable",
+                    "Observation sequence, batch, or time",
+                    "Optional subgroup or category"
+                ],
+                format: "Rows should represent sequential measurements or observations. Subgroup structure may be required for some charts.",
+                preparation: "Check measurement order, subgroup sizes, measurement consistency, and process context."
+            };
+        }
+
+        return {
+            variables: [
+                "Variables described in the analysis title and purpose",
+                "Additional grouping, identifier, or measurement columns as required"
+            ],
+            format: "Keep one observation per row and each variable in a separate column unless the analysis specifically requires a matrix or summarized table.",
+            preparation: "Check data types, column names, missing values, and whether the dataset matches the intended analysis."
+        };
+    }
+
+    function guidePurpose(script) {
+        return script.description || "This tool performs the analysis or visualization described by its name.";
+    }
+
+    function guideSampleAdvice(script) {
+
+        const title = script.title.toLowerCase();
+
+        if (/correlation/.test(title)) {
+            return `
+                <table>
+                    <tr><th>Sample</th><th>Variable X</th><th>Variable Y</th></tr>
+                    <tr><td>1</td><td>10</td><td>15</td></tr>
+                    <tr><td>2</td><td>12</td><td>18</td></tr>
+                    <tr><td>3</td><td>14</td><td>20</td></tr>
+                </table>
+            `;
+        }
+
+        if (/anova|t.test|t test|kruskal|mann.whitney|wilcoxon|friedman/.test(title)) {
+            return `
+                <table>
+                    <tr><th>Replicate</th><th>Treatment</th><th>Response</th></tr>
+                    <tr><td>1</td><td>Control</td><td>12.4</td></tr>
+                    <tr><td>2</td><td>Control</td><td>13.1</td></tr>
+                    <tr><td>3</td><td>Treatment</td><td>16.2</td></tr>
+                </table>
+            `;
+        }
+
+        if (/regression/.test(title)) {
+            return `
+                <table>
+                    <tr><th>Response</th><th>Predictor 1</th><th>Predictor 2</th></tr>
+                    <tr><td>15</td><td>5</td><td>20</td></tr>
+                    <tr><td>18</td><td>7</td><td>25</td></tr>
+                    <tr><td>22</td><td>9</td><td>30</td></tr>
+                </table>
+            `;
+        }
+
+        if (/heatmap|pca|biplot|cluster|multivariate/.test(title)) {
+            return `
+                <table>
+                    <tr><th>Sample</th><th>Variable A</th><th>Variable B</th><th>Variable C</th></tr>
+                    <tr><td>S1</td><td>10</td><td>15</td><td>8</td></tr>
+                    <tr><td>S2</td><td>12</td><td>18</td><td>11</td></tr>
+                    <tr><td>S3</td><td>14</td><td>20</td><td>9</td></tr>
+                </table>
+            `;
+        }
+
+        return `
+            <table>
+                <tr><th>Sample</th><th>Group</th><th>Measurement</th></tr>
+                <tr><td>1</td><td>A</td><td>12.4</td></tr>
+                <tr><td>2</td><td>A</td><td>13.1</td></tr>
+                <tr><td>3</td><td>B</td><td>16.2</td></tr>
+            </table>
+        `;
+    }
+
+    function renderGuideList(term = "") {
+
+        guideResults.innerHTML = "";
+
+        const normalizedTerm = term.toLowerCase().trim();
+
+        const matchedScripts = scripts.filter(script =>
+            [script.title, script.description, guideCategoryName(script)]
+                .join(" ")
+                .toLowerCase()
+                .includes(normalizedTerm)
+        );
+
+        guideCoverage.textContent =
+            matchedScripts.length + " / " + scripts.length;
+
+        if (!matchedScripts.length) {
+            guideResults.innerHTML =
+                "<p>No matching analyses found.</p>";
+            return;
+        }
+
+        matchedScripts.forEach(script => {
+
+            const item = document.createElement("button");
+
+            item.className = "agro-guide-item";
+            item.type = "button";
+
+            item.innerHTML = `
+                <strong>${escapeHTML(script.title)}</strong>
+                <small>${escapeHTML(guideCategoryName(script))}</small>
+            `;
+
+            item.addEventListener("click", () => {
+
+                document.querySelectorAll(".agro-guide-item")
+                    .forEach(button => button.classList.remove("selected"));
+
+                item.classList.add("selected");
+
+                renderGuideDetails(script);
+            });
+
+            guideResults.appendChild(item);
+        });
+    }
+
+    function renderGuideDetails(script) {
+
+        const advice = guideVariableAdvice(script);
+
+        guideDetails.innerHTML = `
+            <h3>${escapeHTML(script.title)}</h3>
+
+            <div class="agro-guide-section">
+                <h4>Category</h4>
+                <p>${escapeHTML(guideCategoryName(script))}</p>
+            </div>
+
+            <div class="agro-guide-section">
+                <h4>Purpose</h4>
+                <p>${escapeHTML(guidePurpose(script))}</p>
+            </div>
+
+            <div class="agro-guide-section">
+                <h4>Required Variables</h4>
+                <ul>
+                    ${advice.variables.map(variable =>
+                        `<li>${escapeHTML(variable)}</li>`
+                    ).join("")}
+                </ul>
+            </div>
+
+            <div class="agro-guide-section">
+                <h4>Recommended Data Structure</h4>
+                <p>${escapeHTML(advice.format)}</p>
+                <div class="agro-guide-example">
+                    ${guideSampleAdvice(script)}
+                </div>
+            </div>
+
+            <div class="agro-guide-section">
+                <h4>Data Preparation</h4>
+                <p>${escapeHTML(advice.preparation)}</p>
+            </div>
+
+            <div class="agro-guide-section">
+                <h4>Before Running the Analysis</h4>
+                <ul>
+                    <li>Check column names and variable types.</li>
+                    <li>Check for missing or duplicated records where applicable.</li>
+                    <li>Ensure observations and experimental units are correctly identified.</li>
+                    <li>Confirm the dataset matches the research question.</li>
+                </ul>
+            </div>
+
+            <div class="agro-guide-note">
+                <strong>Important:</strong>
+                These are general preparation recommendations.
+                The exact requirements may depend on the analysis,
+                research design, and the actual implementation of the AgroCode script.
+            </div>
+        `;
+    }
+
+    function openGuide() {
+
+        guideModal.style.display = "block";
+
+        guideSearch.value = "";
+
+        renderGuideList();
+
+        guideDetails.innerHTML = `
+            <h3>Select an analysis</h3>
+            <p>
+                Select any registered AgroCode analysis or visualization
+                to see its requirements.
+            </p>
+        `;
+    }
+
+    function closeGuide() {
+        guideModal.style.display = "none";
+    }
+
+    guideButton.addEventListener("click", openGuide);
+
+    document.getElementById("agroGuideClose")
+        .addEventListener("click", closeGuide);
+
+    guideModal.addEventListener("click", event => {
+        if (event.target.classList.contains("agro-guide-overlay")) {
+            closeGuide();
+        }
+    });
+
+    guideSearch.addEventListener("input", () => {
+        renderGuideList(guideSearch.value);
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && guideModal.style.display === "block") {
+            closeGuide();
+        }
+    });
+
+    console.log(
+        "AgroCode Guide initialized. Registered entries:",
+        scripts.length
+    );
+
+})();
+
+
 function setupCategoryListeners() {
     document.addEventListener("click", event => {
         const button = event.target.closest(
@@ -3722,8 +4363,535 @@ if (downloadBtn) {
    20. DATASET UPLOAD
    ========================================================= */
 
+
+/* =========================================================
+   ROS RAW INSTRUMENT WORKBOOK RECOGNITION + CLEANING
+   This feature is confined to the existing Repository uploader.
+   The separate ROS Analysis slide is not modified.
+========================================================= */
+let rosRawWorkbookForExport = null;
+let rosCleanedRowsForExport = [];
+let rosCleanedColumnsForExport = [];
+let rosCleanerQcRows = [];
+let rosCleanerSampleRows = [];
+
+function rosCleanText(value) {
+    return value === null || value === undefined ? "" : String(value).trim();
+}
+function rosCleanNumber(value) {
+    if (value === null || value === undefined || value === "") return null;
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    const n = Number(String(value).replace(/,/g, "").trim());
+    return Number.isFinite(n) ? n : null;
+}
+function isAgroCodeRosInstrumentWorkbook(workbook) {
+    if (!workbook || !Array.isArray(workbook.SheetNames) || workbook.SheetNames.length !== 2) return false;
+    const first = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {
+        header: 1, raw: true, defval: null, blankrows: true
+    });
+    const meta = first[0] || [];
+    const header = first[7] || [];
+    return rosCleanText(meta[0]).toLowerCase() === "treatment" &&
+        rosCleanText(meta[1]).toLowerCase() === "genotype" &&
+        /^cycle\s*nr\.?$/i.test(rosCleanText(header[0])) &&
+        /^time\s*\[s\]$/i.test(rosCleanText(header[1])) &&
+        /^temp\.?\s*\[°?c\]$/i.test(rosCleanText(header[2]));
+}
+
+function cleanAgroCodeRosInstrumentWorkbook(workbook, filename) {
+    const rowsOut = [];
+    const allSamples = new Map();
+    const qcMap = new Map();
+    const duplicateKeys = new Set();
+    let missingSignals = 0;
+
+    const timepointMatch = String(filename || "").match(/(\d+(?:\.\d+)?)\s*dpi/i);
+    const timepoint = timepointMatch
+        ? `${Number(timepointMatch[1])} dpi`
+        : "Not specified";
+
+    const expectedWells = new Set();
+
+    "ABCDEF".split("").forEach(letter => {
+        for (let group = 1; group <= 10; group++) {
+            expectedWells.add(letter + group);
+        }
+    });
+
+    workbook.SheetNames.forEach(sheetName => {
+        const grid = XLSX.utils.sheet_to_json(
+            workbook.Sheets[sheetName],
+            {
+                header: 1,
+                raw: true,
+                defval: null,
+                blankrows: true
+            }
+        );
+
+        if (grid.length < 9) {
+            throw new Error(
+                `${sheetName}: expected metadata rows 1–4, headers on row 8, and readings from row 9.`
+            );
+        }
+
+        const meta = grid[0] || [];
+        const genotypes = (grid[1] || []).slice(1, 6).map(rosCleanText);
+        const treatmentRow1 = grid[2] || [];
+        const treatmentRow2 = grid[3] || [];
+        const header = grid[7] || [];
+
+        if (
+            rosCleanText(meta[0]).toLowerCase() !== "treatment" ||
+            rosCleanText(meta[1]).toLowerCase() !== "genotype"
+        ) {
+            throw new Error(
+                `${sheetName}: cells A1 and B1 must be Treatment and Genotype.`
+            );
+        }
+
+        if (genotypes.length !== 5 || genotypes.some(x => !x)) {
+            throw new Error(
+                `${sheetName}: genotype labels must be in B2:F2.`
+            );
+        }
+
+        const treatment1 = rosCleanText(treatmentRow1[0]);
+        const treatment2 = rosCleanText(treatmentRow2[0]);
+
+        if (!treatment1 || !treatment2 || treatment1 === treatment2) {
+            throw new Error(
+                `${sheetName}: two distinct treatment names are required in A3 and A4.`
+            );
+        }
+
+        const wells = [];
+        const seen = new Set();
+
+        header.slice(3).forEach((value, offset) => {
+            const well = rosCleanText(value);
+
+            if (!well) return;
+
+            const match = well.match(/^([A-F])(10|[1-9])$/);
+
+            if (!match) {
+                throw new Error(
+                    `${sheetName}: unsupported well header "${well}". Expected A1–F10.`
+                );
+            }
+
+            if (seen.has(well)) {
+                throw new Error(
+                    `${sheetName}: duplicate well header ${well}.`
+                );
+            }
+
+            seen.add(well);
+
+            const group = Number(match[2]);
+
+            wells.push({
+                well,
+                col: offset + 3,
+                replicate: match[1],
+                treatment: group <= 5 ? treatment1 : treatment2,
+                genotype: genotypes[(group - 1) % 5]
+            });
+        });
+
+        if (
+            seen.size !== 60 ||
+            [...expectedWells].some(w => !seen.has(w))
+        ) {
+            throw new Error(
+                `${sheetName}: expected all 60 well columns A1–F10 exactly once; found ${seen.size}.`
+            );
+        }
+
+        grid.slice(8).forEach((measurement, index) => {
+            if (
+                !measurement ||
+                measurement.every(v => v === null || v === undefined || v === "")
+            ) {
+                return;
+            }
+
+            const cycle = rosCleanNumber(measurement[0]);
+            const timeS = rosCleanNumber(measurement[1]);
+            const temp = rosCleanNumber(measurement[2]);
+
+            if (cycle === null || timeS === null) {
+                throw new Error(
+                    `${sheetName}, row ${index + 9}: Cycle Nr. and Time [s] must be numeric.`
+                );
+            }
+
+            wells.forEach(sample => {
+                const raw = measurement[sample.col];
+                const signal = rosCleanNumber(raw);
+
+                if (
+                    signal === null &&
+                    raw !== null &&
+                    raw !== undefined &&
+                    raw !== ""
+                ) {
+                    throw new Error(
+                        `${sheetName}, row ${index + 9}, ${sample.well}: signal must be numeric or blank.`
+                    );
+                }
+
+                if (signal === null) {
+                    missingSignals++;
+                }
+
+                const duplicate =
+                    `${sheetName}|${sample.well}|${cycle}`;
+
+                if (duplicateKeys.has(duplicate)) {
+                    throw new Error(
+                        `Duplicate reading for ${sample.well}, cycle ${cycle}, ${sheetName}.`
+                    );
+                }
+
+                duplicateKeys.add(duplicate);
+
+                // Column names and order match the requested Excel layout.
+                const record = {
+                    Timepoint: timepoint,
+                    Treatment: sample.treatment,
+                    Genotype: sample.genotype,
+                    Biological_Replicate: sample.replicate,
+                    Well: sample.well,
+                    Sample_ID: `${sheetName}_${sample.treatment}_${sample.genotype}_${sample.well}`,
+                    Cycle: cycle,
+                    Time_s: timeS,
+                    Time_min: timeS / 60,
+                    Temperature_C: temp,
+                    ROS_Signal_Raw: signal,
+                    Source_Worksheet: sheetName
+                };
+
+                rowsOut.push(record);
+
+                const sampleKey = record.Sample_ID;
+
+                if (!allSamples.has(sampleKey)) {
+                    allSamples.set(sampleKey, []);
+                }
+
+                allSamples.get(sampleKey).push(record);
+
+                const groupKey = [
+                    sheetName,
+                    sample.treatment,
+                    sample.genotype
+                ].join("|");
+
+                if (!qcMap.has(groupKey)) {
+                    qcMap.set(groupKey, []);
+                }
+
+                qcMap.get(groupKey).push(record);
+            });
+        });
+    });
+
+    // One summary row per biological sample.
+    const sampleSummary = [...allSamples.values()].map(points => {
+        const valid = points
+            .map(p => p.ROS_Signal_Raw)
+            .filter(Number.isFinite);
+
+        const first = points[0];
+
+        return {
+            Timepoint: first.Timepoint,
+            Treatment: first.Treatment,
+            Genotype: first.Genotype,
+            Biological_Replicate: first.Biological_Replicate,
+            Well: first.Well,
+            Sample_ID: first.Sample_ID,
+            Number_of_Cycles: points.length,
+            Missing_ROS_Values: points.length - valid.length,
+            Minimum_Signal: valid.length ? Math.min(...valid) : "",
+            Maximum_Signal: valid.length ? Math.max(...valid) : "",
+            Mean_Signal: valid.length
+                ? valid.reduce((a, b) => a + b, 0) / valid.length
+                : ""
+        };
+    });
+
+    // Quality-control summary.
+    const qcRows = [...qcMap.entries()].map(([key, points]) => {
+        const [sheet, treatment, genotype] = key.split("|");
+
+        const samples = new Set(points.map(p => p.Sample_ID));
+
+        const valid = points
+            .map(p => p.ROS_Signal_Raw)
+            .filter(Number.isFinite);
+
+        const cycleCounts = sampleSummary
+            .filter(x =>
+                x.Source_Worksheet === sheet &&
+                x.Treatment === treatment &&
+                x.Genotype === genotype
+            )
+            .map(x => x.Number_of_Cycles);
+
+        return {
+            Source_Worksheet: sheet,
+            Treatment: treatment,
+            Genotype: genotype,
+            Number_of_Wells: samples.size,
+            Number_of_Cycles: cycleCounts.length
+                ? Math.min(...cycleCounts)
+                : 0,
+            Expected_Cycles: cycleCounts.length
+                ? Math.max(...cycleCounts)
+                : 0,
+            Missing_ROS_Values: points.length - valid.length,
+            Minimum_Signal: valid.length ? Math.min(...valid) : "",
+            Maximum_Signal: valid.length ? Math.max(...valid) : ""
+        };
+    });
+
+    return {
+        rows: rowsOut,
+        samples: sampleSummary,
+        qc: qcRows,
+        missingSignals,
+        timepoint
+    };
+}
+
+function rosCleanerCell(value) {
+    if (value === null || value === undefined || value === "") return "";
+    return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function renderRosRawCleaner(filename, result) {
+    const panel = document.getElementById("rosRawCleaner");
+    if (!panel) return;
+    rosCleanedRowsForExport = result.rows;
+    rosCleanedColumnsForExport = Object.keys(result.rows[0] || {});
+    rosCleanerQcRows = result.qc;
+    rosCleanerSampleRows = result.samples;
+    panel.hidden = false;
+    document.getElementById("rosCleanerDescription").textContent =
+        `${filename} was converted into a long-format dataset. Timepoint detected: ${result.timepoint || "Not specified"}.`;
+    document.getElementById("rosCleanerQcBadge").textContent = result.missingSignals === 0 ? "QC passed" : "QC review";
+    document.getElementById("rosCleanerQcBadge").classList.toggle("warning", result.missingSignals > 0);
+    const stats = [
+        [result.samples.length,"Biological samples"],
+        [new Set(result.rows.map(r=>r.Cycle)).size,"Measurement cycles"],
+        [result.rows.length.toLocaleString(),"ROS measurements"],
+        [result.missingSignals.toLocaleString(),"Missing signal values"]
+    ];
+    document.getElementById("rosCleanerStats").innerHTML = stats.map(([n,label]) =>
+        `<div class="ros-cleaner-stat"><strong>${n}</strong><span>${label}</span></div>`).join("");
+    document.getElementById("rosCleanerQcBody").innerHTML = result.qc.map(row =>
+        `<tr>${Object.values(row).map(v=>`<td>${rosCleanerCell(v)}</td>`).join("")}</tr>`).join("");
+    const preview = result.rows.slice(0,12);
+    document.getElementById("rosCleanerPreviewHead").innerHTML =
+        `<tr>${rosCleanedColumnsForExport.map(c=>`<th>${rosCleanerCell(c)}</th>`).join("")}</tr>`;
+    document.getElementById("rosCleanerPreviewBody").innerHTML = preview.map(row =>
+        `<tr>${rosCleanedColumnsForExport.map(c=>`<td>${rosCleanerCell(row[c])}</td>`).join("")}</tr>`).join("");
+}
+function downloadRosCleanedCsv() {
+    if (!rosCleanedRowsForExport.length) return;
+    const cell = value => {
+        const s = value === null || value === undefined ? "" : String(value);
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+    };
+    const csv = [rosCleanedColumnsForExport.map(cell).join(","), ...rosCleanedRowsForExport.map(row =>
+        rosCleanedColumnsForExport.map(c=>cell(row[c])).join(","))].join("\r\n");
+    const blob = new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8;"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href=url; a.download="AgroCode_ROS_Cleaned_Data.csv";
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+function downloadRosCleanedWorkbook() {
+    if (!rosCleanedRowsForExport.length || !window.XLSX) return;
+
+    const out = XLSX.utils.book_new();
+
+    const rosHeaders = [
+        "Timepoint",
+        "Treatment",
+        "Genotype",
+        "Biological_Replicate",
+        "Well",
+        "Sample_ID",
+        "Cycle",
+        "Time_s",
+        "Time_min",
+        "Temperature_C",
+        "ROS_Signal_Raw",
+        "Source_Worksheet"
+    ];
+
+    // Explicit headers guarantee the exact requested column order.
+    const rosData = XLSX.utils.json_to_sheet(
+        rosCleanedRowsForExport.map(row => {
+            const ordered = {};
+            rosHeaders.forEach(header => {
+                ordered[header] = row[header] ?? "";
+            });
+            return ordered;
+        }),
+        { header: rosHeaders }
+    );
+
+    function setSheetLayout(ws, widths, lastColumn, lastRow) {
+        ws["!cols"] = widths.map(wch => ({ wch }));
+        if (lastRow > 1) {
+            ws["!autofilter"] = {
+                ref: XLSX.utils.encode_range({
+                    s: { r: 0, c: 0 },
+                    e: { r: lastRow - 1, c: lastColumn - 1 }
+                })
+            };
+        }
+        // Freeze the header row in Excel-compatible SheetJS builds.
+        ws["!freeze"] = {
+            xSplit: 0,
+            ySplit: 1,
+            topLeftCell: "A2",
+            activePane: "bottomLeft",
+            state: "frozen"
+        };
+    }
+
+    // Apply readable numeric formats without changing the underlying values.
+    const rosRange = XLSX.utils.decode_range(rosData["!ref"]);
+    for (let row = 1; row <= rosRange.e.r; row++) {
+        ["G", "H", "I", "J", "K"].forEach(col => {
+            const cell = rosData[`${col}${row + 1}`];
+            if (cell && typeof cell.v === "number") {
+                cell.t = "n";
+                cell.z = col === "I" ? "0.0000" :
+                    (col === "H" ? "0.000" :
+                    (col === "J" ? "0.0" : "0.000"));
+            }
+        });
+    }
+
+    setSheetLayout(rosData,
+        [16, 18, 14, 22, 10, 38, 12, 14, 14, 18, 20, 20],
+        rosHeaders.length,
+        rosRange.e.r + 1
+    );
+
+    const sampleHeaders = [
+        "Timepoint", "Treatment", "Genotype",
+        "Biological_Replicate", "Well", "Sample_ID",
+        "Number_of_Cycles", "Missing_ROS_Values",
+        "Minimum_Signal", "Maximum_Signal", "Mean_Signal"
+    ];
+    const sampleSheet = XLSX.utils.json_to_sheet(
+        rosCleanerSampleRows.map(row => {
+            const ordered = {};
+            sampleHeaders.forEach(header => ordered[header] = row[header] ?? "");
+            return ordered;
+        }),
+        { header: sampleHeaders }
+    );
+    setSheetLayout(sampleSheet,
+        [16, 18, 14, 22, 10, 38, 20, 20, 18, 18, 18],
+        sampleHeaders.length,
+        rosCleanerSampleRows.length + 1
+    );
+
+    const qcHeaders = [
+        "Source_Worksheet", "Treatment", "Genotype",
+        "Number_of_Wells", "Number_of_Cycles", "Expected_Cycles",
+        "Missing_ROS_Values", "Minimum_Signal", "Maximum_Signal"
+    ];
+    const qcSheet = XLSX.utils.json_to_sheet(
+        rosCleanerQcRows.map(row => {
+            const ordered = {};
+            qcHeaders.forEach(header => ordered[header] = row[header] ?? "");
+            return ordered;
+        }),
+        { header: qcHeaders }
+    );
+    setSheetLayout(qcSheet,
+        [22, 18, 14, 18, 20, 18, 22, 18, 18],
+        qcHeaders.length,
+        rosCleanerQcRows.length + 1
+    );
+
+    const readme = [
+        ["AGROCODE — CLEANED ROS DATASET"],
+        ["ROS_Data contains the original instrument signal values in long format."],
+        ["Each well is one biological sample; cycles are repeated measurements within that sample."],
+        ["No averaging, normalization, baseline correction, or signal transformation is applied to ROS_Data."],
+        ["Time_min is calculated as Time_s / 60."],
+        ["Signal units are not assigned; confirm units using the instrument protocol."],
+        [""],
+        ["WORKSHEET GUIDE"],
+        ["ROS_Data", "One row per well per measurement cycle; use this sheet for kinetics and analysis."],
+        ["Sample_Summary", "One row per biological sample, with descriptive signal summaries."],
+        ["QC_Report", "Completeness and signal-range checks by source worksheet, treatment, and genotype."],
+        ["Data_Dictionary", "Definitions of all variables in ROS_Data."],
+        ["Raw_*", "Original instrument worksheets copied into this workbook."]
+    ];
+    const readmeSheet = XLSX.utils.aoa_to_sheet(readme);
+    readmeSheet["!cols"] = [{ wch: 34 }, { wch: 105 }];
+
+    const dictionary = [
+        { Variable: "Timepoint", Definition: "Experimental timepoint, such as 0 dpi; Not specified if absent from the filename." },
+        { Variable: "Treatment", Definition: "Treatment assigned in the original instrument workbook." },
+        { Variable: "Genotype", Definition: "Genotype assigned in the original instrument workbook." },
+        { Variable: "Biological_Replicate", Definition: "Biological replicate identified by plate row A–F." },
+        { Variable: "Well", Definition: "Instrument well identifier, such as A1 or F10." },
+        { Variable: "Sample_ID", Definition: "Unique identifier combining source worksheet, treatment, genotype, and well." },
+        { Variable: "Cycle", Definition: "Instrument measurement cycle." },
+        { Variable: "Time_s", Definition: "Elapsed assay time in seconds, copied from the instrument." },
+        { Variable: "Time_min", Definition: "Elapsed assay time in minutes, calculated as Time_s divided by 60." },
+        { Variable: "Temperature_C", Definition: "Recorded temperature in degrees Celsius." },
+        { Variable: "ROS_Signal_Raw", Definition: "Original instrument ROS signal; unchanged." },
+        { Variable: "Source_Worksheet", Definition: "Name of the original instrument worksheet." }
+    ];
+    const dictionarySheet = XLSX.utils.json_to_sheet(dictionary);
+    dictionarySheet["!cols"] = [{ wch: 25 }, { wch: 100 }];
+
+    XLSX.utils.book_append_sheet(out, readmeSheet, "README");
+    XLSX.utils.book_append_sheet(out, rosData, "ROS_Data");
+    XLSX.utils.book_append_sheet(out, sampleSheet, "Sample_Summary");
+    XLSX.utils.book_append_sheet(out, qcSheet, "QC_Report");
+    XLSX.utils.book_append_sheet(out, dictionarySheet, "Data_Dictionary");
+
+    if (rosRawWorkbookForExport) {
+        rosRawWorkbookForExport.SheetNames.forEach(name => {
+            const rawName = (`Raw_${name}`).slice(0, 31);
+            XLSX.utils.book_append_sheet(
+                out,
+                rosRawWorkbookForExport.Sheets[name],
+                rawName
+            );
+        });
+    }
+
+    XLSX.writeFile(out, "AgroCode_ROS_Cleaned_Workbook.xlsx", {
+        bookType: "xlsx",
+        compression: true
+    });
+}
+
 function handleDatasetUpload(file) {
     if (!file) return;
+
+    const cleanerPanel = document.getElementById("rosRawCleaner");
+    if (cleanerPanel) cleanerPanel.hidden = true;
+    rosRawWorkbookForExport = null;
+    rosCleanedRowsForExport = [];
+    rosCleanedColumnsForExport = [];
+    rosCleanerQcRows = [];
+    rosCleanerSampleRows = [];
 
     const extension = file.name.split(".").pop().toLowerCase();
 
@@ -3792,6 +4960,19 @@ function handleDatasetUpload(file) {
                     { type: "array" }
                 );
 
+                if (isAgroCodeRosInstrumentWorkbook(workbook)) {
+                    const cleaned = cleanAgroCodeRosInstrumentWorkbook(workbook, file.name);
+                    rosRawWorkbookForExport = workbook;
+                    uploadedDataset = cleaned.rows;
+                    uploadedDatasetColumns = Object.keys(cleaned.rows[0] || {});
+                    displayUploadedDataset(file.name, uploadedDatasetColumns, cleaned.rows.length);
+                    renderRosRawCleaner(file.name, cleaned);
+                    if (fileStatus) fileStatus.textContent =
+                        "Original ROS workbook processed successfully: " + file.name;
+                    return;
+                }
+
+                // Keep the existing generic Excel upload behavior for all other workbooks.
                 const firstSheet =
                     workbook.Sheets[workbook.SheetNames[0]];
 
@@ -3882,6 +5063,15 @@ function resetDatasetUpload() {
     uploadedDataset = null;
     uploadedDatasetColumns = [];
 
+    // Clear the ROS raw-workbook cleaning preview and export state.
+    rosRawWorkbookForExport = null;
+    rosCleanedRowsForExport = [];
+    rosCleanedColumnsForExport = [];
+    rosCleanerQcRows = [];
+    rosCleanerSampleRows = [];
+    const rosCleanerPanel = document.getElementById("rosRawCleaner");
+    if (rosCleanerPanel) rosCleanerPanel.hidden = true;
+
     // Reset active dataset information
     activeDatasetFilename = "your_dataset.csv";
     activeObjectName = "data";
@@ -3933,6 +5123,11 @@ if (resetDatasetBtn) {
         resetDatasetUpload
     );
 }
+
+const downloadRosXlsxButton = document.getElementById("downloadRosCleanedXlsx");
+const downloadRosCsvButton = document.getElementById("downloadRosCleanedCsv");
+if (downloadRosXlsxButton) downloadRosXlsxButton.addEventListener("click", downloadRosCleanedWorkbook);
+if (downloadRosCsvButton) downloadRosCsvButton.addEventListener("click", downloadRosCleanedCsv);
 /* =========================================================
    21. EXAMPLE DATASETS
    ========================================================= */
@@ -6302,3 +7497,442 @@ console.log("Proteomics and RBPome analysis scripts added.");
 })();
 
 
+
+
+/* ==========================================================
+   AGROCODE - SEPARATE ROS ANALYSIS & VISUALIZATION WORKSPACE
+   This module is isolated from the R Code Repository.
+========================================================== */
+(function initializeROSWorkspace() {
+    const byId = id => document.getElementById(id);
+    const fileInput = byId("rosFileInput");
+    if (!fileInput) return;
+
+    let rosRows = [];
+    let filteredRows = [];
+    let replicateResults = [];
+    let groupSummary = [];
+    let kineticsChart = null;
+    let aucChart = null;
+    let peakChart = null;
+    let timePeakChart = null;
+
+    const columnAliases = {
+        sheet: ["Source_Worksheet", "Source_Sheet", "Source Sheet", "Worksheet", "Sheet"],
+        treatment: ["Treatment", "Condition", "Group"],
+        genotype: ["Genotype", "Line", "Plant_Genotype"],
+        replicate: ["Replicate", "Biological_Replicate", "Biological Replicate", "BioRep"],
+        well: ["Well", "Well_ID", "Well ID"],
+        sample: ["Sample_ID", "Sample ID", "Sample"],
+        cycle: ["Cycle", "Measurement_Cycle", "Measurement Cycle", "Reading"],
+        time: ["Time_min", "Time_minute", "Time (min)", "Elapsed_min", "Time"],
+        signal: ["ROS_Signal_Raw", "ROS Signal Raw", "ROS_Signal", "Signal", "Luminescence", "RLU"],
+        dpi: ["Timepoint", "Timepoint_DPI", "Timepoint DPI", "DPI"],
+        temperature: ["Temperature_C", "Temperature"]
+    };
+
+    function normalizeKey(value) {
+        return String(value ?? "").trim().toLowerCase().replace(/[\s._()-]+/g, "");
+    }
+    function findColumn(headers, aliases) {
+        const normalized = headers.map(h => ({ original: h, key: normalizeKey(h) }));
+        for (const alias of aliases) {
+            const match = normalized.find(h => h.key === normalizeKey(alias));
+            if (match) return match.original;
+        }
+        return null;
+    }
+    function finiteNumber(value) {
+        if (value === null || value === undefined || value === "") return NaN;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : NaN;
+    }
+    function setStatus(message, isError = false) {
+        const node = byId("rosFileStatus");
+        node.textContent = message;
+        node.classList.toggle("error", isError);
+    }
+    function setSelectOptions(id, values, label) {
+        const select = byId(id);
+        const previous = select.value;
+        select.innerHTML = `<option value="all">All ${label}</option>` +
+            values.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+        if (values.includes(previous)) select.value = previous;
+    }
+    function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, ch => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[ch]);
+    }
+    function csvCell(value) {
+        const s = String(value ?? "");
+        return `"${s.replace(/"/g, '""')}"`;
+    }
+    function downloadCsv(filename, rows) {
+        if (!rows.length) return;
+        const headers = Object.keys(rows[0]);
+        const csv = [headers.map(csvCell).join(","), ...rows.map(row => headers.map(h => csvCell(row[h])).join(","))].join("\r\n");
+        const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    }
+    function groupBy(items, keyFn) {
+        const map = new Map();
+        items.forEach(item => {
+            const key = keyFn(item);
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(item);
+        });
+        return map;
+    }
+    function average(values) {
+        const valid = values.filter(Number.isFinite);
+        return valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : NaN;
+    }
+    function standardError(values) {
+        const valid = values.filter(Number.isFinite);
+        if (valid.length < 2) return 0;
+        const mean = average(valid);
+        const variance = valid.reduce((sum, x) => sum + (x - mean) ** 2, 0) / (valid.length - 1);
+        return Math.sqrt(variance) / Math.sqrt(valid.length);
+    }
+    function trapezoidAUC(points) {
+        const valid = points.filter(p => Number.isFinite(p.time) && Number.isFinite(p.signal))
+            .sort((a, b) => a.time - b.time);
+        let area = 0;
+        for (let i = 1; i < valid.length; i++) {
+            const dx = valid[i].time - valid[i - 1].time;
+            if (dx > 0) area += dx * (valid[i].signal + valid[i - 1].signal) / 2;
+        }
+        return area;
+    }
+    function normalizeRows(rawRows, sheetName = "") {
+        if (!rawRows.length) throw new Error("The selected worksheet contains no data rows.");
+        const headers = Object.keys(rawRows[0]);
+        const cols = {};
+        Object.keys(columnAliases).forEach(key => cols[key] = findColumn(headers, columnAliases[key]));
+        const required = ["treatment", "genotype", "replicate", "time", "signal"];
+        const missing = required.filter(key => !cols[key]);
+        if (missing.length) {
+            throw new Error("Could not identify required columns: " + missing.join(", ") +
+                ". Upload the cleaned workbook with a ROS_Long_Data sheet or a CSV containing treatment, genotype, replicate, time, and signal columns.");
+        }
+        const result = [];
+        rawRows.forEach((row, index) => {
+            const time = finiteNumber(row[cols.time]);
+            const signal = finiteNumber(row[cols.signal]);
+            if (!Number.isFinite(time) || !Number.isFinite(signal)) return;
+            const well = cols.well ? row[cols.well] : "";
+            const replicate = row[cols.replicate];
+            const sampleId = cols.sample && row[cols.sample]
+                ? row[cols.sample]
+                : [sheetName || (cols.sheet ? row[cols.sheet] : "Sheet"), row[cols.treatment], row[cols.genotype], replicate, well || ""].join("_");
+            result.push({
+                sourceSheet: String(sheetName || "Uploaded CSV"),
+                treatment: String(row[cols.treatment] ?? "Unspecified"),
+                genotype: String(row[cols.genotype] ?? "Unspecified"),
+                replicate: String(replicate ?? "Unspecified"),
+                well: String(well ?? ""),
+                sampleId: String(sampleId),
+                cycle: cols.cycle ? finiteNumber(row[cols.cycle]) : index + 1,
+                time,
+                signal,
+                dpi: cols.dpi ? String(row[cols.dpi] ?? "Unspecified") : "Unspecified",
+                temperature: cols.temperature ? finiteNumber(row[cols.temperature]) : NaN
+            });
+        });
+        if (!result.length) throw new Error("No valid numeric time/signal observations were found.");
+        return result;
+    }
+    function parseWorkbook(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("The selected file could not be read."));
+            reader.onload = event => {
+                try {
+                    if (file.name.toLowerCase().endsWith(".csv")) {
+                        const parsed = Papa.parse(event.target.result, { header: true, skipEmptyLines: true, dynamicTyping: false });
+                        if (parsed.errors?.length) console.warn("CSV parsing warnings:", parsed.errors);
+                        resolve(normalizeRows(parsed.data, "Uploaded CSV"));
+                        return;
+                    }
+                    const workbook = XLSX.read(event.target.result, { type: "array" });
+                    const preferred = workbook.SheetNames.find(name => normalizeKey(name) === "roslongdata");
+                    const selected = preferred || workbook.SheetNames.find(name => {
+                        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: "" });
+                        if (!rows.length) return false;
+                        const headers = Object.keys(rows[0]);
+                        return !!findColumn(headers, columnAliases.signal) && !!findColumn(headers, columnAliases.time);
+                    });
+                    if (!selected) throw new Error("No compatible long-format ROS worksheet was found. Expected a sheet named ROS_Long_Data.");
+                    const raw = XLSX.utils.sheet_to_json(workbook.Sheets[selected], { defval: "" });
+                    resolve(normalizeRows(raw, selected));
+                } catch (error) { reject(error); }
+            };
+            if (file.name.toLowerCase().endsWith(".csv")) reader.readAsText(file);
+            else reader.readAsArrayBuffer(file);
+        });
+    }
+    function buildReplicateResults(rows) {
+        const samples = groupBy(rows, r => r.sampleId);
+        return Array.from(samples.values()).map(points => {
+            points.sort((a, b) => a.time - b.time);
+            const first = points[0];
+            const peak = points.reduce((best, p) => p.signal > best.signal ? p : best, points[0]);
+            return {
+                Worksheet: first.sourceSheet,
+                Treatment: first.treatment,
+                Genotype: first.genotype,
+                Replicate: first.replicate,
+                Well: first.well,
+                Sample_ID: first.sampleId,
+                AUC_signal_min: trapezoidAUC(points),
+                Peak_signal: peak.signal,
+                Time_to_peak_min: peak.time,
+                Number_of_cycles: points.length,
+                Timepoint: first.dpi
+            };
+        });
+    }
+    function summarizeGroups(results) {
+        const groups = groupBy(results, r => [r.Worksheet, r.Treatment, r.Genotype, r.Timepoint].join("|"));
+        return Array.from(groups.values()).map(group => {
+            const first = group[0];
+            const auc = group.map(x => x.AUC_signal_min);
+            const peak = group.map(x => x.Peak_signal);
+            return {
+                Worksheet: first.Worksheet,
+                Treatment: first.Treatment,
+                Genotype: first.Genotype,
+                Timepoint: first.Timepoint,
+                Biological_n: group.length,
+                Mean_AUC: average(auc),
+                SE_AUC: standardError(auc),
+                Mean_Peak: average(peak),
+                SE_Peak: standardError(peak)
+            };
+        });
+    }
+    function currentFilters() {
+        const sheet = byId("rosSheetFilter").value;
+        const treatment = byId("rosTreatmentFilter").value;
+        const genotype = byId("rosGenotypeFilter").value;
+        const dpi = byId("rosTimepointFilter").value;
+        return rosRows.filter(r =>
+            (sheet === "all" || r.sourceSheet === sheet) &&
+            (treatment === "all" || r.treatment === treatment) &&
+            (genotype === "all" || r.genotype === genotype) &&
+            (dpi === "all" || r.dpi === dpi)
+        );
+    }
+    function colorFor(index) {
+        const palette = ["#4f8a62", "#c47b45", "#4c7890", "#8b6a9f", "#b2a14d", "#b76565", "#4f9b91"];
+        return palette[index % palette.length];
+    }
+    function destroyChart(chart) { if (chart) chart.destroy(); }
+    function chartOptions(yTitle) {
+        return {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { legend: { position: "bottom", labels: { color: "#dce7dc", usePointStyle: true } } },
+            scales: {
+                x: { title: { display: true, text: "Assay elapsed time (minutes)", color: "#dce7dc" }, ticks: { color: "#b8c9ba", maxTicksLimit: 12 }, grid: { color: "rgba(255,255,255,.07)" } },
+                y: { title: { display: true, text: yTitle, color: "#dce7dc" }, ticks: { color: "#b8c9ba" }, grid: { color: "rgba(255,255,255,.07)" }, beginAtZero: true }
+            }
+        };
+    }
+    const rosErrorBarPlugin = {
+        id: "rosErrorBars",
+        afterDatasetsDraw(chart) {
+            const ctx = chart.ctx;
+            chart.data.datasets.forEach((dataset, datasetIndex) => {
+                const meta = chart.getDatasetMeta(datasetIndex);
+                meta.data.forEach((element, pointIndex) => {
+                    const point = dataset.data[pointIndex];
+                    if (!point || !Number.isFinite(point.se)) return;
+                    const x = element.x;
+                    const yTop = chart.scales.y.getPixelForValue(point.y + point.se);
+                    const yBottom = chart.scales.y.getPixelForValue(Math.max(0, point.y - point.se));
+                    ctx.save();
+                    ctx.strokeStyle = dataset.borderColor;
+                    ctx.lineWidth = 1;
+                    ctx.globalAlpha = 0.75;
+                    ctx.beginPath();
+                    ctx.moveTo(x, yTop); ctx.lineTo(x, yBottom);
+                    ctx.moveTo(x - 3, yTop); ctx.lineTo(x + 3, yTop);
+                    ctx.moveTo(x - 3, yBottom); ctx.lineTo(x + 3, yBottom);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+            });
+        }
+    };
+
+    function renderKinetics(rows) {
+        const sampleGroups = groupBy(rows, r => [r.sourceSheet, r.treatment, r.genotype].join("|"));
+        const datasets = [];
+        let colorIndex = 0;
+        for (const [key, points] of sampleGroups) {
+            const samples = groupBy(points, p => p.sampleId);
+            const timeMap = new Map();
+            for (const sample of samples.values()) {
+                sample.forEach(p => {
+                    const t = Number(p.time.toFixed(4));
+                    if (!timeMap.has(t)) timeMap.set(t, []);
+                    timeMap.get(t).push(p.signal);
+                });
+            }
+            const series = Array.from(timeMap.entries()).sort((a, b) => a[0] - b[0])
+                .map(([x, values]) => ({ x, y: average(values), se: standardError(values), n: values.length }));
+            const color = colorFor(colorIndex++);
+            const labelParts = key.split("|");
+            datasets.push({
+                label: `${labelParts[0]} · ${labelParts[1]} · ${labelParts[2]}`,
+                data: series, parsing: false, borderColor: color, backgroundColor: color,
+                pointRadius: 1.5, pointHoverRadius: 4, borderWidth: 2, tension: 0.16, fill: false
+            });
+        }
+        destroyChart(kineticsChart);
+        kineticsChart = new Chart(byId("rosKineticsChart"), {
+            type: "line", data: { datasets },
+            plugins: [rosErrorBarPlugin],
+            options: {
+                responsive: true, maintainAspectRatio: false, parsing: false,
+                interaction: { mode: "nearest", intersect: false },
+                plugins: {
+                    legend: { position: "bottom", labels: { color: "#dce7dc", usePointStyle: true } },
+                    tooltip: { callbacks: { label: ctx => {
+                        const p = ctx.raw;
+                        return `${ctx.dataset.label}: ${Number(p.y).toFixed(2)} ± ${Number(p.se).toFixed(2)} SE (n=${p.n})`;
+                    }}}
+                },
+                scales: {
+                    x: { type: "linear", title: { display: true, text: "Time (min)", color: "#dce7dc" }, ticks: { color: "#b8c9ba" }, grid: { color: "rgba(255,255,255,.07)" } },
+                    y: { title: { display: true, text: "ROS signal (instrument units)", color: "#dce7dc" }, ticks: { color: "#b8c9ba" }, grid: { color: "rgba(255,255,255,.07)" }, beginAtZero: true }
+                }
+            }
+        });
+    }
+    function renderMetricChart(canvasId, chartRef, results, metricKey, metricLabel) {
+        const groups = groupBy(results, r => [r.Treatment, r.Genotype].join("|"));
+        const labels = [];
+        const means = [];
+        const errors = [];
+        for (const [key, values] of groups) {
+            labels.push(key.replace("|", " · "));
+            const vals = values.map(v => v[metricKey]);
+            means.push(average(vals));
+            errors.push(standardError(vals));
+        }
+        destroyChart(chartRef);
+        return new Chart(byId(canvasId), {
+            type: "bar",
+            data: { labels, datasets: [{ label: `Mean ${metricLabel}`, data: means, backgroundColor: labels.map((_, i) => colorFor(i)), borderRadius: 5 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { afterLabel: ctx => `SE: ${errors[ctx.dataIndex].toFixed(2)}` } } },
+                scales: {
+                    x: { ticks: { color: "#b8c9ba", maxRotation: 40, minRotation: 0 }, grid: { display: false } },
+                    y: { title: { display: true, text: `Mean ${metricLabel}`, color: "#dce7dc" }, ticks: { color: "#b8c9ba" }, grid: { color: "rgba(255,255,255,.07)" }, beginAtZero: true }
+                }
+            }
+        });
+    }
+    function renderTable(results) {
+        const body = byId("rosResultsBody");
+        if (!results.length) {
+            body.innerHTML = '<tr><td colspan="9" class="ros-empty">No samples match the selected filters.</td></tr>';
+            return;
+        }
+        body.innerHTML = results.map(r => `<tr>
+            <td>${escapeHtml(r.Worksheet)}</td><td>${escapeHtml(r.Treatment)}</td><td>${escapeHtml(r.Genotype)}</td>
+            <td>${escapeHtml(r.Replicate)}</td><td>${escapeHtml(r.Well)}</td>
+            <td>${r.AUC_signal_min.toFixed(2)}</td><td>${r.Peak_signal.toFixed(2)}</td>
+            <td>${r.Time_to_peak_min.toFixed(2)}</td><td>${r.Number_of_cycles}</td></tr>`).join("");
+    }
+    function updateDashboard() {
+        filteredRows = currentFilters();
+        if (!filteredRows.length) {
+            setStatus("No observations match the current filters.", true);
+            return;
+        }
+        const selectedIds = new Set(filteredRows.map(r => r.sampleId));
+        const selectedResults = replicateResults.filter(r => selectedIds.has(r.Sample_ID));
+        const summary = summarizeGroups(selectedResults);
+        renderKinetics(filteredRows);
+        aucChart = renderMetricChart("rosAucChart", aucChart, selectedResults, "AUC_signal_min", "AUC");
+        peakChart = renderMetricChart("rosPeakChart", peakChart, selectedResults, "Peak_signal", "peak signal");
+        timePeakChart = renderMetricChart("rosTimePeakChart", timePeakChart, selectedResults, "Time_to_peak_min", "time to peak (min)");
+        renderTable(selectedResults);
+        byId("rosFilterStatus").textContent = `${filteredRows.length.toLocaleString()} measurements from ${selectedResults.length} biological samples across ${summary.length} treatment × genotype groups.`;
+        byId("rosExportCsv").disabled = selectedResults.length === 0;
+        byId("rosExportSummary").disabled = summary.length === 0;
+        byId("rosExportCsv").onclick = () => downloadCsv("ROS_replicate_level_results.csv", selectedResults);
+        byId("rosExportSummary").onclick = () => downloadCsv("ROS_group_summary.csv", summary);
+    }
+    function loadData(rows, filename) {
+        rosRows = rows;
+        replicateResults = buildReplicateResults(rosRows);
+        groupSummary = summarizeGroups(replicateResults);
+        setSelectOptions("rosSheetFilter", [...new Set(rows.map(r => r.sourceSheet))].sort(), "worksheets");
+        setSelectOptions("rosTreatmentFilter", [...new Set(rows.map(r => r.treatment))].sort(), "treatments");
+        setSelectOptions("rosGenotypeFilter", [...new Set(rows.map(r => r.genotype))].sort(), "genotypes");
+        setSelectOptions("rosTimepointFilter", [...new Set(rows.map(r => r.dpi))].sort(), "timepoints");
+        byId("rosDatasetMeta").innerHTML = `
+            <div><strong>${rows.length.toLocaleString()}</strong><span>Measurements</span></div>
+            <div><strong>${replicateResults.length}</strong><span>Biological samples</span></div>
+            <div><strong>${groupSummary.length}</strong><span>Worksheet × treatment × genotype groups</span></div>`;
+        setStatus(`Loaded ${filename}: ${rows.length.toLocaleString()} valid time-series observations.`);
+        byId("rosFilterStatus").textContent = "Dataset ready. Apply filters to update the analysis.";
+        updateDashboard();
+    }
+
+    fileInput.addEventListener("change", async event => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setStatus("Reading and validating ROS dataset…");
+        try {
+            const rows = await parseWorkbook(file);
+            loadData(rows, file.name);
+        } catch (error) {
+            console.error(error);
+            setStatus(error.message || "Could not load the selected dataset.", true);
+        }
+    });
+    byId("rosApplyFilters").addEventListener("click", updateDashboard);
+    byId("rosResetFilters").addEventListener("click", () => {
+        ["rosSheetFilter", "rosTreatmentFilter", "rosGenotypeFilter", "rosTimepointFilter"].forEach(id => byId(id).value = "all");
+        updateDashboard();
+    });
+})();
+
+
+/* ROS workspace page navigation: opens as a separate top-level page. */
+(function wireROSPageNavigation() {
+    const rosLink = document.getElementById("rosNavLink");
+    const rosPage = document.getElementById("ros-analysis");
+    if (!rosLink || !rosPage) return;
+
+    const navLinks = Array.from(document.querySelectorAll(".navbar nav a"));
+    function showROSPage(event) {
+        if (event) event.preventDefault();
+        document.body.classList.add("ros-page-active");
+        rosPage.hidden = false;
+        document.querySelectorAll(".navbar nav a").forEach(a => a.classList.remove("active"));
+        rosLink.classList.add("active");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    function showRegularPage() {
+        document.body.classList.remove("ros-page-active");
+        rosPage.hidden = true;
+        navLinks.forEach(a => a.classList.remove("active"));
+    }
+    rosLink.addEventListener("click", showROSPage);
+    navLinks.filter(a => a !== rosLink).forEach(a => a.addEventListener("click", showRegularPage));
+})();
