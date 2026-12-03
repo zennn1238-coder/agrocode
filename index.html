@@ -286,31 +286,83 @@
     </div>
 
     <div class="ros-layout">
-        <div class="ros-panel ros-upload-panel">
-            <div class="ros-panel-heading">
-                <span class="ros-step">01</span>
-                <div>
-                    <h3>Load ROS Dataset</h3>
-                    <p>Upload the cleaned AgroCode ROS workbook or a compatible CSV file.</p>
-                </div>
-            </div>
-            <label class="ros-file-picker" for="rosFileInput">
-                <span class="ros-upload-symbol">↑</span>
-                <strong>Choose ROS Dataset</strong>
-                <small>Excel (.xlsx, .xls) or CSV</small>
-            </label>
-            <input id="rosFileInput" type="file" accept=".xlsx,.xls,.csv" hidden>
-            <p id="rosFileStatus" class="ros-status" aria-live="polite">No ROS dataset loaded.</p>
-            <div id="rosDatasetMeta" class="ros-meta-grid">
-                <div><strong>—</strong><span>Measurements</span></div>
-                <div><strong>—</strong><span>Biological samples</span></div>
-                <div><strong>—</strong><span>Groups</span></div>
-            </div>
-            <div class="ros-note">
-                <strong>Data handling</strong>
-                <p>Each well/replicate is the experimental unit. Measurement cycles are repeated observations within that sample.</p>
-            </div>
+<div class="ros-panel ros-upload-panel">
+    <div class="ros-panel-heading">
+        <span class="ros-step">01</span>
+        <div>
+            <h3>ROS Dataset Imports</h3>
+            <p>Upload and save a separate cleaned ROS dataset for each DPI timepoint.</p>
         </div>
+    </div>
+
+    <div class="ros-dpi-upload-grid">
+
+        <div class="ros-dpi-upload-card" data-dpi="0 dpi">
+            <span class="ros-dpi-label">0 DPI</span>
+            <h4>Baseline</h4>
+            <p id="rosSlotStatus0">No dataset uploaded.</p>
+            <label for="rosFile0" class="ros-dpi-upload-btn">Choose 0 dpi File</label>
+            <input type="file" id="rosFile0" accept=".xlsx,.xls,.csv" hidden>
+            <button type="button" class="ros-dpi-remove-btn" data-remove-dpi="0 dpi" disabled>
+                Remove dataset
+            </button>
+        </div>
+
+        <div class="ros-dpi-upload-card" data-dpi="1 dpi">
+            <span class="ros-dpi-label">1 DPI</span>
+            <h4>First timepoint</h4>
+            <p id="rosSlotStatus1">No dataset uploaded.</p>
+            <label for="rosFile1" class="ros-dpi-upload-btn">Choose 1 dpi File</label>
+            <input type="file" id="rosFile1" accept=".xlsx,.xls,.csv" hidden>
+            <button type="button" class="ros-dpi-remove-btn" data-remove-dpi="1 dpi" disabled>
+                Remove dataset
+            </button>
+        </div>
+
+        <div class="ros-dpi-upload-card" data-dpi="3 dpi">
+            <span class="ros-dpi-label">3 DPI</span>
+            <h4>Third timepoint</h4>
+            <p id="rosSlotStatus3">No dataset uploaded.</p>
+            <label for="rosFile3" class="ros-dpi-upload-btn">Choose 3 dpi File</label>
+            <input type="file" id="rosFile3" accept=".xlsx,.xls,.csv" hidden>
+            <button type="button" class="ros-dpi-remove-btn" data-remove-dpi="3 dpi" disabled>
+                Remove dataset
+            </button>
+        </div>
+
+        <div class="ros-dpi-upload-card" data-dpi="5 dpi">
+            <span class="ros-dpi-label">5 DPI</span>
+            <h4>Fifth timepoint</h4>
+            <p id="rosSlotStatus5">No dataset uploaded.</p>
+            <label for="rosFile5" class="ros-dpi-upload-btn">Choose 5 dpi File</label>
+            <input type="file" id="rosFile5" accept=".xlsx,.xls,.csv" hidden>
+            <button type="button" class="ros-dpi-remove-btn" data-remove-dpi="5 dpi" disabled>
+                Remove dataset
+            </button>
+        </div>
+
+    </div>
+
+    <div class="ros-import-summary">
+        <div id="rosDatasetMeta" class="ros-meta-grid">
+            <div><strong>0</strong><span>Measurements</span></div>
+            <div><strong>0</strong><span>Biological samples</span></div>
+            <div><strong>0</strong><span>Groups</span></div>
+        </div>
+        <p id="rosFileStatus" class="ros-status" aria-live="polite">
+            Upload one or more DPI datasets to begin.
+        </p>
+    </div>
+
+    <div class="ros-note">
+        <strong>Data handling</strong>
+        <p>
+            Each well/biological replicate is the experimental unit.
+            Measurement cycles are repeated observations within that sample.
+            Each uploaded file is stored separately according to its DPI.
+        </p>
+    </div>
+</div>
 
         <div class="ros-panel ros-controls-panel">
             <div class="ros-panel-heading">
@@ -343,40 +395,185 @@
     </div>
 
     <div class="ros-panel ros-analysis-panel">
-        <div class="ros-panel-heading">
-            <span class="ros-step">03</span>
-            <div>
-                <h3>ROS Kinetics</h3>
-                <p>Mean ROS signal over assay time, with biological-replicate standard error bars at each measurement time.</p>
-            </div>
+
+    <div class="ros-panel-heading">
+        <span class="ros-step">03</span>
+        <div>
+            <h3>ROS Kinetics</h3>
+            <p>Mean ROS signal over assay time, with biological-replicate standard error bars at each measurement time.</p>
         </div>
-        <div class="ros-chart-wrap"><canvas id="rosKineticsChart" role="img" aria-label="ROS kinetics line chart"></canvas></div>
+    </div>
+
+    <div class="ros-chart-wrap">
+        <canvas
+            id="rosKineticsChart"
+            role="img"
+            aria-label="ROS kinetics line chart">
+        </canvas>
+    </div>
+
+    <div class="ros-chart-actions">
+        <button
+            type="button"
+            id="downloadRosKinetics"
+            class="ros-secondary-btn">
+            Download Figure PNG
+        </button>
+    </div>
+
+    <p class="ros-footnote">
+        The signal unit is taken as unspecified unless documented in the source protocol. The plot shows the recorded instrument signal, not an assumed RLU unit.
+    </p>
+
+</div>
+<div class="ros-chart-wrap">
+    <canvas id="rosKineticsChart" role="img" aria-label="ROS kinetics line chart"></canvas>
+</div>
+<div class="ros-chart-actions">
+    <button type="button" id="downloadRosKinetics" class="ros-secondary-btn">
+        Download Figure PNG
+    </button>
+</div>
         <p class="ros-footnote">The signal unit is taken as unspecified unless documented in the source protocol. The plot shows the recorded instrument signal, not an assumed RLU unit.</p>
     </div>
 
-    <div class="ros-metrics-grid ros-three-metrics">
-        <div class="ros-panel">
-            <div class="ros-panel-heading compact">
-                <span class="ros-step">04</span>
-                <div><h3>Integrated ROS Response (AUC)</h3><p>Trapezoidal area under the curve calculated separately for each biological sample.</p></div>
+<div class="ros-metrics-grid ros-three-metrics">
+
+    <!-- 04. INTEGRATED ROS RESPONSE (AUC) -->
+    <div class="ros-panel">
+
+        <div class="ros-panel-heading compact">
+            <span class="ros-step">04</span>
+            <div>
+                <h3>Integrated ROS Response (AUC)</h3>
+                <p>Trapezoidal area under the curve calculated separately for each biological sample.</p>
             </div>
-            <div class="ros-chart-wrap metric-chart"><canvas id="rosAucChart" role="img" aria-label="Per-sample ROS area under the curve chart"></canvas></div>
         </div>
-        <div class="ros-panel">
-            <div class="ros-panel-heading compact">
-                <span class="ros-step">05</span>
-                <div><h3>Peak ROS Signal</h3><p>Maximum recorded signal for each biological sample.</p></div>
-            </div>
-            <div class="ros-chart-wrap metric-chart"><canvas id="rosPeakChart" role="img" aria-label="Per-sample peak ROS signal chart"></canvas></div>
+
+        <div class="ros-chart-wrap metric-chart">
+            <canvas
+                id="rosAucChart"
+                role="img"
+                aria-label="Per-sample ROS area under the curve chart">
+            </canvas>
         </div>
-        <div class="ros-panel">
-            <div class="ros-panel-heading compact">
-                <span class="ros-step">06</span>
-                <div><h3>Time to Peak</h3><p>Elapsed assay time at each sample's maximum recorded signal.</p></div>
-            </div>
-            <div class="ros-chart-wrap metric-chart"><canvas id="rosTimePeakChart" role="img" aria-label="Time to peak ROS signal chart"></canvas></div>
+
+        <div class="ros-chart-actions">
+            <button type="button" id="downloadRosAuc" class="ros-secondary-btn">
+                Download Figure PNG
+            </button>
         </div>
+
     </div>
+
+
+    <!-- 05. PEAK ROS SIGNAL -->
+    <div class="ros-panel">
+
+        <div class="ros-panel-heading compact">
+            <span class="ros-step">05</span>
+            <div>
+                <h3>Peak ROS Signal</h3>
+                <p>Maximum recorded signal for each biological sample.</p>
+            </div>
+        </div>
+
+        <div class="ros-chart-wrap metric-chart">
+            <canvas
+                id="rosPeakChart"
+                role="img"
+                aria-label="Per-sample peak ROS signal chart">
+            </canvas>
+        </div>
+
+        <div class="ros-chart-actions">
+            <button type="button" id="downloadRosPeak" class="ros-secondary-btn">
+                Download Figure PNG
+            </button>
+        </div>
+
+    </div>
+
+
+    <!-- 06. TIME TO PEAK -->
+    <div class="ros-panel">
+
+        <div class="ros-panel-heading compact">
+            <span class="ros-step">06</span>
+            <div>
+                <h3>Time to Peak</h3>
+                <p>Elapsed assay time at each sample's maximum recorded signal.</p>
+            </div>
+        </div>
+
+        <div class="ros-chart-wrap metric-chart">
+            <canvas
+                id="rosTimePeakChart"
+                role="img"
+                aria-label="Time to peak ROS signal chart">
+            </canvas>
+        </div>
+
+        <div class="ros-chart-actions">
+            <button type="button" id="downloadRosTimePeak" class="ros-secondary-btn">
+                Download Figure PNG
+            </button>
+        </div>
+
+    </div>
+
+</div>
+<!-- =====================================================
+     06. TIME TO PEAK ROS SIGNAL
+===================================================== -->
+
+<div class="ros-panel">
+
+    <div class="ros-panel-heading compact">
+
+        <span class="ros-step">06</span>
+
+        <div>
+            <h3>Time to Peak</h3>
+            <p>
+                Elapsed assay time at each sample's maximum
+                recorded signal.
+            </p>
+        </div>
+
+    </div>
+
+    <div class="ros-chart-wrap metric-chart">
+
+        <canvas
+            id="rosTimePeakChart"
+            role="img"
+            aria-label="Time to peak ROS signal chart">
+        </canvas>
+
+    </div>
+
+    <div class="ros-chart-actions">
+
+        <button
+            type="button"
+            id="downloadRosTimePeak"
+            class="ros-secondary-btn">
+
+            Download Figure PNG
+
+        </button>
+
+    </div>
+
+</div>
+
+    <div class="ros-chart-actions">
+        <button type="button" id="downloadRosPeak" class="ros-secondary-btn">
+            Download Figure PNG
+        </button>
+    </div>
+</div>
 
     <div class="ros-panel">
         <div class="ros-panel-heading">

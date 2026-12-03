@@ -3534,3 +3534,105 @@ body.ros-page-active .ros-workspace { display: block; min-height: calc(100vh - 7
     .ros-cleaner-heading { flex-direction:column; }
     .ros-raw-cleaner { padding:15px; }
 }
+
+
+
+
+/* =========================================
+   ROS FOUR-DPI DATASET IMPORTS
+========================================= */
+
+.ros-dpi-upload-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 22px 0;
+}
+
+.ros-dpi-upload-card {
+    min-width: 0;
+    padding: 18px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(190, 210, 190, 0.18);
+    border-radius: 10px;
+}
+
+.ros-dpi-label {
+    display: inline-block;
+    padding: 5px 10px;
+    margin-bottom: 10px;
+    color: #e4b17e;
+    background: rgba(196, 123, 69, 0.14);
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.ros-dpi-upload-card h4 {
+    margin-bottom: 5px;
+    color: #edf3ed;
+    font-size: 15px;
+}
+
+.ros-dpi-upload-card p {
+    min-height: 38px;
+    margin-bottom: 12px;
+    color: #aebfaf;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
+
+.ros-dpi-upload-btn {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    color: #173e2b;
+    background: #c58a58;
+    border-radius: 6px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.ros-dpi-upload-btn:hover {
+    background: #d6a276;
+    transform: translateY(-1px);
+}
+
+.ros-dpi-remove-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px 10px;
+    color: #e6b0a7;
+    background: transparent;
+    border: 1px solid rgba(210, 130, 115, 0.35);
+    border-radius: 6px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.ros-dpi-remove-btn:hover:not(:disabled) {
+    background: rgba(210, 100, 85, 0.12);
+}
+
+.ros-dpi-remove-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.ros-import-summary {
+    margin-top: 12px;
+}
+
+.ros-import-summary .ros-status {
+    margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+    .ros-dpi-upload-grid {
+        grid-template-columns: 1fr;
+    }
+}

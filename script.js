@@ -7505,8 +7505,20 @@ console.log("Proteomics and RBPome analysis scripts added.");
 ========================================================== */
 (function initializeROSWorkspace() {
     const byId = id => document.getElementById(id);
-    const fileInput = byId("rosFileInput");
-    if (!fileInput) return;
+    const DPI_POINTS = ["0 dpi", "1 dpi", "3 dpi", "5 dpi"];
+
+const fileInputs = {
+    "0 dpi": byId("rosFile0"),
+    "1 dpi": byId("rosFile1"),
+    "3 dpi": byId("rosFile3"),
+    "5 dpi": byId("rosFile5")
+};
+
+if (Object.values(fileInputs).some(input => !input)) return;
+
+const ROS_DB_NAME = "AgroCodeROSDatabase";
+const ROS_DB_VERSION = 1;
+const ROS_STORE_NAME = "dpiDatasets";
 
     let rosRows = [];
     let filteredRows = [];
@@ -7517,6 +7529,84 @@ console.log("Proteomics and RBPome analysis scripts added.");
     let peakChart = null;
     let timePeakChart = null;
 
+    let savedDpiDatasets = {};
+
+function openRosDatabase() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open(ROS_DB_NAME, ROS_DB_VERSION);
+
+        request.onupgradeneeded = event => {
+            const db = event.target.result;
+
+            if (!db.objectStoreNames.contains(ROS_STORE_NAME)) {
+                db.createObjectStore(ROS_STORE_NAME, {
+                    keyPath: "dpi"
+                });
+            }
+        };
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+async function saveDpiDataset(dataset) {
+    const db = await openRosDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(ROS_STORE_NAME, "readwrite");
+        transaction.objectStore(ROS_STORE_NAME).put(dataset);
+
+        transaction.oncomplete = () => {
+            db.close();
+            resolve();
+        };
+
+        transaction.onerror = () => {
+            db.close();
+            reject(transaction.error);
+        };
+    });
+}
+
+async function getAllDpiDatasets() {
+    const db = await openRosDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(ROS_STORE_NAME, "readonly");
+        const request = transaction.objectStore(ROS_STORE_NAME).getAll();
+
+        request.onsuccess = () => {
+            db.close();
+            resolve(request.result || []);
+        };
+
+        request.onerror = () => {
+            db.close();
+            reject(request.error);
+        };
+    });
+}
+
+async function removeDpiDataset(dpi) {
+    const db = await openRosDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(ROS_STORE_NAME, "readwrite");
+        transaction.objectStore(ROS_STORE_NAME).delete(dpi);
+
+        transaction.oncomplete = () => {
+            db.close();
+            resolve();
+        };
+
+        transaction.onerror = () => {
+            db.close();
+            reject(transaction.error);
+        };
+    });
+}
+
     const columnAliases = {
         sheet: ["Source_Worksheet", "Source_Sheet", "Source Sheet", "Worksheet", "Sheet"],
         treatment: ["Treatment", "Condition", "Group"],
@@ -7525,7 +7615,18 @@ console.log("Proteomics and RBPome analysis scripts added.");
         well: ["Well", "Well_ID", "Well ID"],
         sample: ["Sample_ID", "Sample ID", "Sample"],
         cycle: ["Cycle", "Measurement_Cycle", "Measurement Cycle", "Reading"],
-        time: ["Time_min", "Time_minute", "Time (min)", "Elapsed_min", "Time"],
+        time: [
+    "Time_min",
+    "Time_minute",
+    "Time (min)",
+    "Elapsed_min",
+    "Assay_Time_min",
+    "Time_s",
+    "Time_s",
+    "Assay_Time_s",
+    "Time [s]",
+    "Time"
+],
         signal: ["ROS_Signal_Raw", "ROS Signal Raw", "ROS_Signal", "Signal", "Luminescence", "RLU"],
         dpi: ["Timepoint", "Timepoint_DPI", "Timepoint DPI", "DPI"],
         temperature: ["Temperature_C", "Temperature"]
@@ -7612,73 +7713,245 @@ console.log("Proteomics and RBPome analysis scripts added.");
         }
         return area;
     }
-    function normalizeRows(rawRows, sheetName = "") {
-        if (!rawRows.length) throw new Error("The selected worksheet contains no data rows.");
-        const headers = Object.keys(rawRows[0]);
-        const cols = {};
-        Object.keys(columnAliases).forEach(key => cols[key] = findColumn(headers, columnAliases[key]));
-        const required = ["treatment", "genotype", "replicate", "time", "signal"];
-        const missing = required.filter(key => !cols[key]);
-        if (missing.length) {
-            throw new Error("Could not identify required columns: " + missing.join(", ") +
-                ". Upload the cleaned workbook with a ROS_Long_Data sheet or a CSV containing treatment, genotype, replicate, time, and signal columns.");
+function normalizeRows(rawRows, sheetName = "", dpiOverride = null) {
+
+    if (!rawRows.length) {
+        throw new Error("The selected worksheet contains no data rows.");
+    }
+
+    const headers = Object.keys(rawRows[0]);
+    const cols = {};
+
+    Object.keys(columnAliases).forEach(key => {
+        cols[key] = findColumn(headers, columnAliases[key]);
+    });
+
+    // Identify time in minutes or seconds.
+    const timeMinutesColumn = findColumn(headers, [
+        "Time_min",
+        "Time_minute",
+        "Time (min)",
+        "Elapsed_min",
+        "Assay_Time_min"
+    ]);
+
+    const timeSecondsColumn = findColumn(headers, [
+        "Time_s",
+        "Assay_Time_s",
+        "Time [s]"
+    ]);
+
+    const timeColumn = timeMinutesColumn || timeSecondsColumn || cols.time;
+
+    const required = [
+        "treatment",
+        "genotype",
+        "replicate",
+        "signal"
+    ];
+
+    const missing = required.filter(key => !cols[key]);
+
+    if (!timeColumn) missing.push("time");
+
+    if (missing.length) {
+        throw new Error(
+            "Could not identify required columns: " +
+            missing.join(", ") +
+            ". Check the ROS_Data worksheet headers."
+        );
+    }
+
+    const result = [];
+
+    rawRows.forEach((row, index) => {
+
+        let time = finiteNumber(row[timeColumn]);
+
+        // Convert seconds to minutes when the source only has seconds.
+        if (!timeMinutesColumn && timeSecondsColumn) {
+            time = time / 60;
         }
-        const result = [];
-        rawRows.forEach((row, index) => {
-            const time = finiteNumber(row[cols.time]);
-            const signal = finiteNumber(row[cols.signal]);
-            if (!Number.isFinite(time) || !Number.isFinite(signal)) return;
-            const well = cols.well ? row[cols.well] : "";
-            const replicate = row[cols.replicate];
-            const sampleId = cols.sample && row[cols.sample]
+
+        const signal = finiteNumber(row[cols.signal]);
+
+        if (!Number.isFinite(time) || !Number.isFinite(signal)) {
+            return;
+        }
+
+        const well = cols.well ? row[cols.well] : "";
+        const replicate = row[cols.replicate];
+
+        const originalSampleId =
+            cols.sample && row[cols.sample]
                 ? row[cols.sample]
-                : [sheetName || (cols.sheet ? row[cols.sheet] : "Sheet"), row[cols.treatment], row[cols.genotype], replicate, well || ""].join("_");
-            result.push({
-                sourceSheet: String(sheetName || "Uploaded CSV"),
-                treatment: String(row[cols.treatment] ?? "Unspecified"),
-                genotype: String(row[cols.genotype] ?? "Unspecified"),
-                replicate: String(replicate ?? "Unspecified"),
-                well: String(well ?? ""),
-                sampleId: String(sampleId),
-                cycle: cols.cycle ? finiteNumber(row[cols.cycle]) : index + 1,
-                time,
-                signal,
-                dpi: cols.dpi ? String(row[cols.dpi] ?? "Unspecified") : "Unspecified",
-                temperature: cols.temperature ? finiteNumber(row[cols.temperature]) : NaN
-            });
+                : [
+                    sheetName || (cols.sheet ? row[cols.sheet] : "Sheet"),
+                    row[cols.treatment],
+                    row[cols.genotype],
+                    replicate,
+                    well || ""
+                ].join("_");
+
+        // Keep identical replicate labels from different DPI datasets separate.
+        const sampleId = dpiOverride
+            ? `${dpiOverride}::${originalSampleId}`
+            : String(originalSampleId);
+
+        result.push({
+            sourceSheet: String(sheetName || "Uploaded CSV"),
+            treatment: String(row[cols.treatment] ?? "Unspecified"),
+            genotype: String(row[cols.genotype] ?? "Unspecified"),
+            replicate: String(replicate ?? "Unspecified"),
+            well: String(well ?? ""),
+            sampleId: String(sampleId),
+            cycle: cols.cycle
+                ? finiteNumber(row[cols.cycle])
+                : index + 1,
+            time,
+            signal,
+            dpi: dpiOverride ||
+                (cols.dpi
+                    ? String(row[cols.dpi] ?? "Unspecified")
+                    : "Unspecified"),
+            temperature: cols.temperature
+                ? finiteNumber(row[cols.temperature])
+                : NaN
         });
-        if (!result.length) throw new Error("No valid numeric time/signal observations were found.");
-        return result;
+    });
+
+    if (!result.length) {
+        throw new Error(
+            "No valid numeric time/signal observations were found. " +
+            "Check the time and ROS signal columns."
+        );
     }
-    function parseWorkbook(file) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = () => reject(new Error("The selected file could not be read."));
-            reader.onload = event => {
-                try {
-                    if (file.name.toLowerCase().endsWith(".csv")) {
-                        const parsed = Papa.parse(event.target.result, { header: true, skipEmptyLines: true, dynamicTyping: false });
-                        if (parsed.errors?.length) console.warn("CSV parsing warnings:", parsed.errors);
-                        resolve(normalizeRows(parsed.data, "Uploaded CSV"));
-                        return;
-                    }
-                    const workbook = XLSX.read(event.target.result, { type: "array" });
-                    const preferred = workbook.SheetNames.find(name => normalizeKey(name) === "roslongdata");
-                    const selected = preferred || workbook.SheetNames.find(name => {
-                        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: "" });
-                        if (!rows.length) return false;
-                        const headers = Object.keys(rows[0]);
-                        return !!findColumn(headers, columnAliases.signal) && !!findColumn(headers, columnAliases.time);
+
+    return result;
+}
+function parseWorkbook(file, dpiOverride) {
+
+    return new Promise((resolve, reject) => {
+
+        const reader = new FileReader();
+
+        reader.onerror = () => {
+            reject(new Error("The selected file could not be read."));
+        };
+
+        reader.onload = event => {
+
+            try {
+
+                if (file.name.toLowerCase().endsWith(".csv")) {
+
+                    const parsed = Papa.parse(event.target.result, {
+                        header: true,
+                        skipEmptyLines: true,
+                        dynamicTyping: false
                     });
-                    if (!selected) throw new Error("No compatible long-format ROS worksheet was found. Expected a sheet named ROS_Long_Data.");
-                    const raw = XLSX.utils.sheet_to_json(workbook.Sheets[selected], { defval: "" });
-                    resolve(normalizeRows(raw, selected));
-                } catch (error) { reject(error); }
-            };
-            if (file.name.toLowerCase().endsWith(".csv")) reader.readAsText(file);
-            else reader.readAsArrayBuffer(file);
-        });
-    }
+
+                    if (parsed.errors?.length) {
+                        console.warn("CSV parsing warnings:", parsed.errors);
+                    }
+
+                    resolve(
+                        normalizeRows(
+                            parsed.data,
+                            "Uploaded CSV",
+                            dpiOverride
+                        )
+                    );
+
+                    return;
+                }
+
+                const workbook = XLSX.read(
+                    event.target.result,
+                    { type: "array" }
+                );
+
+                // Prefer the actual cleaned worksheet generated by AgroCode.
+                const preferredNames = [
+                    "ROS_Data",
+                    "ROS_Long_Data"
+                ];
+
+                const preferred = workbook.SheetNames.find(name =>
+                    preferredNames.some(
+                        expected =>
+                            normalizeKey(name) === normalizeKey(expected)
+                    )
+                );
+
+                // If neither standard name exists, inspect worksheet headers.
+                const selected = preferred ||
+                    workbook.SheetNames.find(name => {
+
+                        const rows = XLSX.utils.sheet_to_json(
+                            workbook.Sheets[name],
+                            { defval: "" }
+                        );
+
+                        if (!rows.length) return false;
+
+                        const headers = Object.keys(rows[0]);
+
+                        const hasSignal = !!findColumn(
+                            headers,
+                            columnAliases.signal
+                        );
+
+                        const hasTime = !!findColumn(headers, [
+                            "Time_min",
+                            "Time_minute",
+                            "Time (min)",
+                            "Elapsed_min",
+                            "Assay_Time_min",
+                            "Time_s",
+                            "Assay_Time_s",
+                            "Time [s]"
+                        ]);
+
+                        return hasSignal && hasTime;
+                    });
+
+                if (!selected) {
+
+                    throw new Error(
+                        "No compatible ROS worksheet was found. " +
+                        "Expected ROS_Data or ROS_Long_Data with time and ROS signal columns."
+                    );
+                }
+
+                const raw = XLSX.utils.sheet_to_json(
+                    workbook.Sheets[selected],
+                    { defval: "" }
+                );
+
+                resolve(
+                    normalizeRows(
+                        raw,
+                        selected,
+                        dpiOverride
+                    )
+                );
+
+            } catch (error) {
+
+                reject(error);
+
+            }
+        };
+
+        if (file.name.toLowerCase().endsWith(".csv")) {
+            reader.readAsText(file);
+        } else {
+            reader.readAsArrayBuffer(file);
+        }
+
+    });
+}
     function buildReplicateResults(rows) {
         const samples = groupBy(rows, r => r.sampleId);
         return Array.from(samples.values()).map(points => {
@@ -7876,44 +8149,335 @@ console.log("Proteomics and RBPome analysis scripts added.");
         byId("rosExportCsv").onclick = () => downloadCsv("ROS_replicate_level_results.csv", selectedResults);
         byId("rosExportSummary").onclick = () => downloadCsv("ROS_group_summary.csv", summary);
     }
-    function loadData(rows, filename) {
-        rosRows = rows;
-        replicateResults = buildReplicateResults(rosRows);
-        groupSummary = summarizeGroups(replicateResults);
-        setSelectOptions("rosSheetFilter", [...new Set(rows.map(r => r.sourceSheet))].sort(), "worksheets");
-        setSelectOptions("rosTreatmentFilter", [...new Set(rows.map(r => r.treatment))].sort(), "treatments");
-        setSelectOptions("rosGenotypeFilter", [...new Set(rows.map(r => r.genotype))].sort(), "genotypes");
-setSelectOptions(
-    "rosTimepointFilter",
-    ["0 dpi", "1 dpi", "2 dpi", "3 dpi", "4 dpi", "5 dpi"],
-    "timepoints"
-);
-        byId("rosDatasetMeta").innerHTML = `
-            <div><strong>${rows.length.toLocaleString()}</strong><span>Measurements</span></div>
-            <div><strong>${replicateResults.length}</strong><span>Biological samples</span></div>
-            <div><strong>${groupSummary.length}</strong><span>Worksheet × treatment × genotype groups</span></div>`;
-        setStatus(`Loaded ${filename}: ${rows.length.toLocaleString()} valid time-series observations.`);
-        byId("rosFilterStatus").textContent = "Dataset ready. Apply filters to update the analysis.";
-        updateDashboard();
+function updateDpiSlotStatus(dpi, filename = null, rowCount = 0) {
+    const dpiNumber = dpi.split(" ")[0];
+    const status = byId(`rosSlotStatus${dpiNumber}`);
+    const removeButton = document.querySelector(
+        `[data-remove-dpi="${dpi}"]`
+    );
+
+    if (filename) {
+        status.textContent =
+            `${filename} · ${rowCount.toLocaleString()} measurements`;
+        removeButton.disabled = false;
+    } else {
+        status.textContent = "No dataset uploaded.";
+        removeButton.disabled = true;
+    }
+}
+
+function rebuildCombinedDataset() {
+    rosRows = DPI_POINTS.flatMap(dpi =>
+        savedDpiDatasets[dpi]?.rows || []
+    );
+
+    filteredRows = [];
+    replicateResults = buildReplicateResults(rosRows);
+    groupSummary = summarizeGroups(replicateResults);
+
+    setSelectOptions(
+        "rosSheetFilter",
+        [...new Set(rosRows.map(r => r.sourceSheet))].sort(),
+        "worksheets"
+    );
+
+    setSelectOptions(
+        "rosTreatmentFilter",
+        [...new Set(rosRows.map(r => r.treatment))].sort(),
+        "treatments"
+    );
+
+    setSelectOptions(
+        "rosGenotypeFilter",
+        [...new Set(rosRows.map(r => r.genotype))].sort(),
+        "genotypes"
+    );
+
+    // Keep the four timepoint choices available even if a slot is empty.
+    const dpiSelect = byId("rosTimepointFilter");
+    dpiSelect.innerHTML =
+        '<option value="all">All timepoints</option>' +
+        DPI_POINTS.map(dpi =>
+            `<option value="${dpi}">${dpi}</option>`
+        ).join("");
+
+    const uploadedDpis = DPI_POINTS.filter(
+        dpi => savedDpiDatasets[dpi]
+    );
+
+    const totalMeasurements = rosRows.length;
+    const totalSamples = replicateResults.length;
+
+    byId("rosDatasetMeta").innerHTML = `
+        <div>
+            <strong>${totalMeasurements.toLocaleString()}</strong>
+            <span>Measurements</span>
+        </div>
+        <div>
+            <strong>${totalSamples.toLocaleString()}</strong>
+            <span>Biological samples</span>
+        </div>
+        <div>
+            <strong>${groupSummary.length.toLocaleString()}</strong>
+            <span>Worksheet × treatment × genotype groups</span>
+        </div>
+    `;
+
+    if (!rosRows.length) {
+        byId("rosFilterStatus").textContent =
+            "Upload one or more DPI datasets to begin.";
+
+        byId("rosResultsBody").innerHTML =
+            '<tr><td colspan="9" class="ros-empty">No ROS datasets are currently loaded.</td></tr>';
+
+        byId("rosExportCsv").disabled = true;
+        byId("rosExportSummary").disabled = true;
+
+        setStatus("No ROS datasets are currently loaded.");
+        return;
     }
 
-    fileInput.addEventListener("change", async event => {
+    setStatus(
+        `${uploadedDpis.length} of 4 DPI datasets loaded: ` +
+        `${totalMeasurements.toLocaleString()} total measurements.`
+    );
+
+    byId("rosFilterStatus").textContent =
+        "Datasets combined. Choose your filters and click Apply Filters.";
+
+    updateDashboard();
+}
+
+async function handleDpiUpload(file, dpi) {
+    if (!file) return;
+
+    setStatus(`Reading ${dpi} dataset: ${file.name} ...`);
+
+    try {
+        const rows = await parseWorkbook(file, dpi);
+
+        // Save only after the file has been parsed and validated.
+        const dataset = {
+            dpi,
+            filename: file.name,
+            uploadedAt: new Date().toISOString(),
+            rows
+        };
+
+        await saveDpiDataset(dataset);
+
+        savedDpiDatasets[dpi] = dataset;
+
+        updateDpiSlotStatus(dpi, file.name, rows.length);
+        rebuildCombinedDataset();
+
+        setStatus(
+            `${dpi} dataset saved successfully. ` +
+            `${rows.length.toLocaleString()} measurements loaded.`
+        );
+
+    } catch (error) {
+        console.error(error);
+
+        setStatus(
+            `Could not load ${dpi}: ${error.message || "Unknown error."}`,
+            true
+        );
+    }
+}
+
+async function initializeDpiDatasets() {
+    try {
+        const storedDatasets = await getAllDpiDatasets();
+
+        savedDpiDatasets = {};
+
+        storedDatasets.forEach(dataset => {
+            if (DPI_POINTS.includes(dataset.dpi)) {
+                savedDpiDatasets[dataset.dpi] = dataset;
+
+                updateDpiSlotStatus(
+                    dataset.dpi,
+                    dataset.filename,
+                    dataset.rows.length
+                );
+            }
+        });
+
+        rebuildCombinedDataset();
+
+    } catch (error) {
+        console.error(error);
+        setStatus(
+            "Browser storage could not be opened. Check that IndexedDB is enabled.",
+            true
+        );
+    }
+}
+
+// Each upload input belongs to exactly one DPI slot.
+Object.entries(fileInputs).forEach(([dpi, input]) => {
+    input.addEventListener("change", async event => {
         const file = event.target.files?.[0];
-        if (!file) return;
-        setStatus("Reading and validating ROS dataset…");
+
+        if (file) {
+            await handleDpiUpload(file, dpi);
+        }
+
+        // Allow selecting the same file again if needed.
+        event.target.value = "";
+    });
+});
+
+// Remove only the selected DPI dataset.
+document.querySelectorAll("[data-remove-dpi]").forEach(button => {
+    button.addEventListener("click", async () => {
+        const dpi = button.dataset.removeDpi;
+
+        if (!confirm(`Remove the saved ${dpi} dataset?`)) return;
+
         try {
-            const rows = await parseWorkbook(file);
-            loadData(rows, file.name);
+            await removeDpiDataset(dpi);
+            delete savedDpiDatasets[dpi];
+
+            updateDpiSlotStatus(dpi);
+            rebuildCombinedDataset();
+
+            setStatus(`${dpi} dataset removed.`);
         } catch (error) {
             console.error(error);
-            setStatus(error.message || "Could not load the selected dataset.", true);
+            setStatus(`Could not remove ${dpi} dataset.`, true);
         }
     });
-    byId("rosApplyFilters").addEventListener("click", updateDashboard);
-    byId("rosResetFilters").addEventListener("click", () => {
-        ["rosSheetFilter", "rosTreatmentFilter", "rosGenotypeFilter", "rosTimepointFilter"].forEach(id => byId(id).value = "all");
-        updateDashboard();
+});
+
+// Existing analysis filters remain in place.
+byId("rosApplyFilters").addEventListener("click", updateDashboard);
+
+byId("rosResetFilters").addEventListener("click", () => {
+    [
+        "rosSheetFilter",
+        "rosTreatmentFilter",
+        "rosGenotypeFilter",
+        "rosTimepointFilter"
+    ].forEach(id => {
+        byId(id).value = "all";
     });
+
+    updateDashboard();
+});
+
+
+byId("rosResetFilters").addEventListener("click", () => {
+    [
+        "rosSheetFilter",
+        "rosTreatmentFilter",
+        "rosGenotypeFilter",
+        "rosTimepointFilter"
+    ].forEach(id => {
+        byId(id).value = "all";
+    });
+
+    updateDashboard();
+});
+
+
+// ============================================================
+// ROS FIGURE DOWNLOAD — PNG EXPORT
+// ============================================================
+
+// ============================================================
+// ROS FIGURE DOWNLOAD — PNG EXPORT
+// ============================================================
+
+function downloadRosFigure(chart, filename) {
+
+    if (!chart) {
+        alert("Please load a ROS dataset and generate the figure first.");
+        return;
+    }
+
+    try {
+        // Get the original chart canvas
+        const originalCanvas = chart.canvas;
+
+        // Create a temporary canvas for export
+        const exportCanvas = document.createElement("canvas");
+
+        exportCanvas.width = originalCanvas.width;
+        exportCanvas.height = originalCanvas.height;
+
+        const ctx = exportCanvas.getContext("2d");
+
+        // Apply solid white background
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(
+            0,
+            0,
+            exportCanvas.width,
+            exportCanvas.height
+        );
+
+        // Draw the original chart over the white background
+        ctx.drawImage(originalCanvas, 0, 0);
+
+        // Export as PNG
+        const imageURL = exportCanvas.toDataURL("image/png");
+
+        const downloadLink = document.createElement("a");
+
+        downloadLink.href = imageURL;
+        downloadLink.download = filename;
+
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+
+    } catch (error) {
+        console.error("ROS figure download failed:", error);
+        alert("Unable to download this figure. Please try again.");
+    }
+}
+
+
+// ROS KINETICS DOWNLOAD
+byId("downloadRosKinetics").addEventListener("click", () => {
+    downloadRosFigure(
+        kineticsChart,
+        "ROS_Kinetics.png"
+    );
+});
+
+
+// INTEGRATED ROS RESPONSE (AUC) DOWNLOAD
+byId("downloadRosAuc").addEventListener("click", () => {
+    downloadRosFigure(
+        aucChart,
+        "ROS_Integrated_Response_AUC.png"
+    );
+});
+
+
+// PEAK ROS SIGNAL DOWNLOAD
+byId("downloadRosPeak").addEventListener("click", () => {
+    downloadRosFigure(
+        peakChart,
+        "ROS_Peak_Signal.png"
+    );
+});
+
+
+// TIME TO PEAK DOWNLOAD
+byId("downloadRosTimePeak").addEventListener("click", () => {
+    downloadRosFigure(
+        timePeakChart,
+        "ROS_Time_to_Peak.png"
+    );
+});
+
+
+// Restore saved datasets when AgroCode opens.
+initializeDpiDatasets();
 })();
 
 
