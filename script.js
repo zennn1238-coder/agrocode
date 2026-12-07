@@ -7528,6 +7528,7 @@ const ROS_STORE_NAME = "dpiDatasets";
     let aucChart = null;
     let peakChart = null;
     let timePeakChart = null;
+    let timepointChart = null;
 
     let savedDpiDatasets = {};
 
@@ -8047,6 +8048,54 @@ function parseWorkbook(file, dpiOverride) {
         }
     };
 
+const rosTimepointErrorBarPlugin = {
+    id: "rosTimepointErrorBars",
+
+    afterDatasetsDraw(chart) {
+
+        const ctx = chart.ctx;
+
+        chart.data.datasets.forEach((dataset, datasetIndex) => {
+
+            const meta = chart.getDatasetMeta(datasetIndex);
+
+            meta.data.forEach((element, pointIndex) => {
+
+                const point = dataset.data[pointIndex];
+
+                if (!point || !Number.isFinite(point.se)) return;
+
+                const x = element.x;
+
+                const yTop = chart.scales.y.getPixelForValue(
+                    point.y + point.se
+                );
+
+                const yBottom = chart.scales.y.getPixelForValue(
+                    Math.max(0, point.y - point.se)
+                );
+
+                ctx.save();
+                ctx.strokeStyle = dataset.borderColor;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+
+                ctx.moveTo(x, yTop);
+                ctx.lineTo(x, yBottom);
+
+                ctx.moveTo(x - 4, yTop);
+                ctx.lineTo(x + 4, yTop);
+
+                ctx.moveTo(x - 4, yBottom);
+                ctx.lineTo(x + 4, yBottom);
+
+                ctx.stroke();
+                ctx.restore();
+            });
+        });
+    }
+};
+
     function renderKinetics(rows) {
         const sampleGroups = groupBy(rows, r => [r.sourceSheet, r.treatment, r.genotype].join("|"));
         const datasets = [];
@@ -8090,9 +8139,175 @@ function parseWorkbook(file, dpiOverride) {
                     y: { title: { display: true, text: "ROS signal (instrument units)", color: "#dce7dc" }, ticks: { color: "#b8c9ba" }, grid: { color: "rgba(255,255,255,.07)" }, beginAtZero: true }
                 }
             }
+                });
+    }
+
+// ============================================================
+// ROS SIGNAL ACROSS DPI TIMEPOINTS
+// ============================================================
+    function renderTimepointChart(rows) {
+
+    const dpiOrder = ["0 dpi", "1 dpi", "3 dpi", "5 dpi"];
+
+    // Group measurements by biological sample.
+    const samples = groupBy(rows, r => r.sampleId);
+
+    // Calculate the average ROS signal per biological replicate.
+    const replicateMeans = [];
+
+    for (const points of samples.values()) {
+
+        const first = points[0];
+
+        replicateMeans.push({
+            dpi: first.dpi,
+            treatment: first.treatment,
+            genotype: first.genotype,
+            meanSignal: average(points.map(p => p.signal))
         });
     }
-    function renderMetricChart(canvasId, chartRef, results, metricKey, metricLabel) {
+
+    // Group replicate means by treatment and genotype.
+    const groups = groupBy(
+        replicateMeans,
+        r => [r.treatment, r.genotype].join("|")
+    );
+
+    const datasets = [];
+    let colorIndex = 0;
+
+    for (const [key, values] of groups) {
+
+        const data = [];
+
+        dpiOrder.forEach((dpi, index) => {
+
+            const matching = values.filter(
+                r => normalizeKey(r.dpi) === normalizeKey(dpi)
+            );
+
+            if (!matching.length) return;
+
+            const signals = matching.map(r => r.meanSignal);
+
+            data.push({
+                x: index,
+                y: average(signals),
+                se: standardError(signals),
+                n: signals.length
+            });
+        });
+
+        const color = colorFor(colorIndex++);
+
+        datasets.push({
+            label: key.replace("|", " · "),
+            data,
+            parsing: false,
+            borderColor: color,
+            backgroundColor: color,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            borderWidth: 2,
+            tension: 0.16,
+            fill: false
+        });
+    }
+
+    destroyChart(timepointChart);
+
+    timepointChart = new Chart(
+        byId("rosTimepointChart"),
+        {
+            type: "line",
+
+            data: {
+                datasets
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                parsing: false,
+
+                interaction: {
+                    mode: "nearest",
+                    intersect: false
+                },
+
+                plugins: {
+                    legend: {
+                        position: "bottom",
+                        labels: {
+                            color: "#dce7dc",
+                            usePointStyle: true
+                        }
+                    },
+
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => {
+                                const p = ctx.raw;
+
+                                return `${ctx.dataset.label}: ${
+                                    Number(p.y).toFixed(2)
+                                } ± ${
+                                    Number(p.se).toFixed(2)
+                                } SE (n=${p.n})`;
+                            }
+                        }
+                    }
+                },
+
+                scales: {
+                    x: {
+                        type: "linear",
+                        min: 0,
+                        max: 3,
+
+                        title: {
+                            display: true,
+                            text: "Timepoint (DPI)",
+                            color: "#dce7dc"
+                        },
+
+                        ticks: {
+                            stepSize: 1,
+                            color: "#b8c9ba",
+                            callback: value => dpiOrder[value] || ""
+                        },
+
+                        grid: {
+                            color: "rgba(255,255,255,.07)"
+                        }
+                    },
+
+                    y: {
+                        title: {
+                            display: true,
+                            text: "Mean ROS signal (instrument units)",
+                            color: "#dce7dc"
+                        },
+
+                        ticks: {
+                            color: "#b8c9ba"
+                        },
+
+                        grid: {
+                            color: "rgba(255,255,255,.07)"
+                        },
+
+                        beginAtZero: true
+                    }
+                }
+            },
+
+            plugins: [rosTimepointErrorBarPlugin]
+        }
+        );
+}
+
+function renderMetricChart(canvasId, chartRef, results, metricKey, metricLabel) {
         const groups = groupBy(results, r => [r.Treatment, r.Genotype].join("|"));
         const labels = [];
         const means = [];
@@ -8139,7 +8354,22 @@ function parseWorkbook(file, dpiOverride) {
         const selectedResults = replicateResults.filter(r => selectedIds.has(r.Sample_ID));
         const summary = summarizeGroups(selectedResults);
         renderKinetics(filteredRows);
-        aucChart = renderMetricChart("rosAucChart", aucChart, selectedResults, "AUC_signal_min", "AUC");
+        renderTimepointChart(rosRows);
+
+// Show all DPI timepoints while respecting worksheet,
+// treatment, and genotype filters.
+const timepointRows = rosRows.filter(r =>
+    (byId("rosSheetFilter").value === "all" ||
+        r.sourceSheet === byId("rosSheetFilter").value) &&
+    (byId("rosTreatmentFilter").value === "all" ||
+        r.treatment === byId("rosTreatmentFilter").value) &&
+    (byId("rosGenotypeFilter").value === "all" ||
+        r.genotype === byId("rosGenotypeFilter").value)
+);
+
+renderTimepointChart(timepointRows);
+
+aucChart = renderMetricChart("rosAucChart", aucChart, selectedResults, "AUC_signal_min", "AUC");
         peakChart = renderMetricChart("rosPeakChart", peakChart, selectedResults, "Peak_signal", "peak signal");
         timePeakChart = renderMetricChart("rosTimePeakChart", timePeakChart, selectedResults, "Time_to_peak_min", "time to peak (min)");
         renderTable(selectedResults);

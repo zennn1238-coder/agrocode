@@ -437,6 +437,33 @@
         <p class="ros-footnote">The signal unit is taken as unspecified unless documented in the source protocol. The plot shows the recorded instrument signal, not an assumed RLU unit.</p>
     </div>
 
+<!-- =====================================================
+     ROS SIGNAL ACROSS DPI TIMEPOINTS
+===================================================== -->
+
+<div class="ros-panel ros-analysis-panel">
+
+    <div class="ros-panel-heading">
+        <span class="ros-step">04</span>
+        <div>
+            <h3>ROS Signal Across DPI Timepoints</h3>
+            <p>
+                Mean ROS signal across days post-inoculation,
+                with standard error bars across biological replicates.
+            </p>
+        </div>
+    </div>
+
+    <div class="ros-chart-wrap">
+        <canvas
+            id="rosTimepointChart"
+            role="img"
+            aria-label="ROS signal across DPI timepoints line chart">
+        </canvas>
+    </div>
+
+</div>
+
 <div class="ros-metrics-grid ros-three-metrics">
 
     <!-- 04. INTEGRATED ROS RESPONSE (AUC) -->
@@ -523,50 +550,7 @@
     </div>
 
 </div>
-<!-- =====================================================
-     06. TIME TO PEAK ROS SIGNAL
-===================================================== -->
 
-<div class="ros-panel">
-
-    <div class="ros-panel-heading compact">
-
-        <span class="ros-step">06</span>
-
-        <div>
-            <h3>Time to Peak</h3>
-            <p>
-                Elapsed assay time at each sample's maximum
-                recorded signal.
-            </p>
-        </div>
-
-    </div>
-
-    <div class="ros-chart-wrap metric-chart">
-
-        <canvas
-            id="rosTimePeakChart"
-            role="img"
-            aria-label="Time to peak ROS signal chart">
-        </canvas>
-
-    </div>
-
-    <div class="ros-chart-actions">
-
-        <button
-            type="button"
-            id="downloadRosTimePeak"
-            class="ros-secondary-btn">
-
-            Download Figure PNG
-
-        </button>
-
-    </div>
-
-</div>
 
     <div class="ros-chart-actions">
         <button type="button" id="downloadRosPeak" class="ros-secondary-btn">
